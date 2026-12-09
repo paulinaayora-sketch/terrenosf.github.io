@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terrenos Cuenca – Dashboards</title>
+<meta name="claude:search" content="Página web con dos dashboards sobre terrenos en venta en el cantón Cuenca. El primero muestra un mapa parroquial a colores, características, precios y la mejor parroquia para comprar. El segundo estudia la relación entre metraje y valor con dispersión, covarianza, correlación de Pearson, regresión lineal, error medio cuadrático, residuos y una función de costo interactiva.">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f6f7f9; --surface:#ffffff; --border:#e3e6ea; --grid:#eceef1;
+  --text:#191919; --text2:#5f6670; --muted:#9aa1aa;
+  --s1:#257de0; --s1-dark:#1757ac; --s2:#f47230; --nodata:#e9ebee; --nodata-stroke:#c9ced4;
+  --good:#008a17; --warn:#c27c00; --bad:#d63b3c;
+  --radius:12px;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text);font-size:14px}
+header{padding:20px 28px 8px}
+header h1{margin:0;font-size:22px;font-weight:650}
+header p{margin:4px 0 0;color:var(--text2)}
+.wrap{padding:0 28px 32px;max-width:1500px;margin:0 auto}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px}
+.card h2{font-size:15px;margin:0 0 4px;font-weight:650}
+.card .sub{color:var(--text2);font-size:12.5px;margin:0 0 12px}
+/* controles */
+.controls{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:flex-end;margin:12px 0 16px}
+.ctl{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--text2)}
+.ctl select,.ctl input{font:inherit;font-size:13px;color:var(--text);padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:#fff;min-width:110px}
+.ctl input[type=number]{width:110px;min-width:0}
+.ctl input[type=range]{padding:0;border:0;min-width:120px}
+.ctl .row{display:flex;gap:6px;align-items:center}
+.btn{font:inherit;font-size:13px;padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:#fff;color:var(--text);cursor:pointer}
+.btn:hover{background:#f1f3f5}
+.btn.primary{background:var(--s1);border-color:var(--s1);color:#fff}
+.btn.primary:hover{background:var(--s1-dark)}
+.chk{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--text)}
+/* layout */
+.top{display:grid;grid-template-columns:minmax(420px,1.15fr) minmax(380px,1fr);gap:16px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:16px}
+@media (max-width:1050px){.top,.grid2,.grid3{grid-template-columns:1fr}}
+/* mapa */
+#map svg{width:100%;height:auto;display:block}
+.parr{stroke:#fff;stroke-width:1.4;vector-effect:non-scaling-stroke;cursor:pointer;transition:opacity .15s}
+.parr.muted{opacity:.42}.parr.muted:hover{opacity:.6}
+.parr:hover{opacity:.82}
+.parr.sel{stroke:#191919;stroke-width:3}
+.lbl{font-size:9px;fill:#2b2f35;pointer-events:none;text-anchor:middle;font-weight:600;letter-spacing:.2px}
+.lbl.small{font-size:7px;font-weight:500;fill:#6b727b}
+.lbl.onDark{fill:#fff}
+.legend{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text2);margin-top:8px;flex-wrap:wrap}
+.ramp{display:flex;height:10px;border-radius:5px;overflow:hidden;width:180px}
+.ramp span{flex:1}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:4px}
+/* panel */
+.selname{font-size:20px;font-weight:650;margin:0}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.kpi{border:1px solid var(--border);border-radius:10px;padding:10px 12px}
+.kpi .k{font-size:11.5px;color:var(--text2)}
+.kpi .v{font-size:19px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums}
+.kpi .c{font-size:11.5px;color:var(--text2);margin-top:2px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+.stats td{padding:5px 6px;border-bottom:1px solid var(--grid);font-size:13px}
+.stats td:last-child{text-align:right;font-weight:600}
+.stats td.note{font-weight:400;color:var(--text2);font-size:11.5px;text-align:right}
+.badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
+.b-good{background:#e3f4e6;color:#006b12}.b-warn{background:#fdf1d8;color:#8a5a00}.b-bad{background:#fde5e5;color:#a32a2b}
+.props .pr{margin:7px 0}
+.props .pl{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:3px}
+.props .bar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:var(--grid);gap:2px}
+.props .bar span{display:block;height:100%}
+.chartbox{position:relative;height:290px}
+.out{background:#f4f7fb;border-radius:10px;padding:10px 12px;margin-top:10px;font-size:13px;line-height:1.55}
+.out b{font-variant-numeric:tabular-nums}
+.tbl{max-height:460px;overflow:auto;border:1px solid var(--border);border-radius:10px}
+.tbl table th{position:sticky;top:0;background:#f4f5f7;font-size:12px;color:var(--text2);text-align:left;padding:7px 8px;border-bottom:1px solid var(--border);cursor:pointer;white-space:nowrap}
+.tbl table td{padding:4px 8px;border-bottom:1px solid var(--grid);font-size:12.5px;white-space:nowrap}
+.tbl td.num,.tbl th.num{text-align:right}
+.tbl input.ed{width:92px;font:inherit;font-size:12.5px;text-align:right;border:1px solid transparent;border-radius:6px;padding:3px 5px;background:transparent}
+.tbl input.ed:hover{border-color:var(--border)}
+.tbl input.ed:focus{border-color:var(--s1);outline:none;background:#fff}
+.tbl tr.edited td{background:#fff8e6}
+.tbl tr.clk{cursor:pointer}.tbl tr.clk:hover td{background:#f4f7fb}
+.tbl tr.on td{background:#e8f1fc;font-weight:600}
+#tip{position:fixed;pointer-events:none;background:#191919;color:#fff;font-size:12px;padding:7px 10px;border-radius:8px;opacity:0;transition:opacity .1s;z-index:50;max-width:260px;line-height:1.45}
+.foot{color:var(--text2);font-size:12px;margin-top:18px}
+.addform{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-top:10px}
+
+/* menú */
+.nav{position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:6px;padding:10px 28px;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--border)}
+.nav .brand{font-weight:700;margin-right:14px;cursor:pointer}
+.nav button{font:inherit;font-size:13.5px;border:0;background:transparent;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--text2)}
+.nav button:hover{background:#f1f3f5;color:var(--text)}
+.nav button.on{background:#e8f1fc;color:#0e3d7e;font-weight:650}
+.home{max-width:1000px;margin:40px auto;padding:0 28px}
+.home h1{font-size:28px;margin:0 0 6px}.home>p{color:var(--text2);margin:0 0 24px;font-size:15px}
+.menu{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:760px){.menu{grid-template-columns:1fr}}
+.opt{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;cursor:pointer;transition:border-color .15s,box-shadow .15s;text-align:left;font:inherit;color:inherit}
+.opt:hover{border-color:var(--s1);box-shadow:0 4px 18px rgba(37,125,224,.12)}
+.opt .num{display:inline-flex;width:34px;height:34px;border-radius:10px;background:#e8f1fc;color:#1757ac;font-weight:700;align-items:center;justify-content:center;margin-bottom:12px}
+.opt h3{margin:0 0 6px;font-size:18px}.opt p{margin:0;color:var(--text2);line-height:1.5}
+.opt ul{margin:10px 0 0;padding-left:18px;color:var(--text2);line-height:1.6;font-size:13px}
+/* dashboard 2 */
+.formula{font-size:15px;color:var(--text2);margin:4px 0 12px;line-height:1.6}
+.formula span{display:block;font-size:20px;font-weight:650;color:var(--text);font-variant-numeric:tabular-nums}
+.sliders{display:flex;flex-direction:column;gap:10px}
+.sl input[type=range]{width:100%;accent-color:#6a4ce2}
+.sll{display:flex;justify-content:space-between;align-items:center;font-size:12.5px;color:var(--text2)}
+.sln{width:150px;font:inherit;font-size:13px;padding:4px 8px;border:1px solid var(--border);border-radius:8px;text-align:right}
+.photo{display:grid;grid-template-columns:1.25fr 1fr;gap:16px;margin-top:16px}
+.photo .stack{display:flex;flex-direction:column;gap:16px}
+@media (max-width:1050px){.photo{grid-template-columns:1fr}}
+.concl p{line-height:1.6;margin:8px 0}
+.concl .big{font-size:16px}
+.answer{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0}
+.answer>div{border:1px solid var(--s1);border-radius:12px;padding:14px 16px;background:#f4f8fd}
+.answer .k{font-size:13px;color:var(--text2)}.answer .v{font-size:26px;font-weight:700;margin-top:4px;font-variant-numeric:tabular-nums}
+@media (max-width:760px){.answer{grid-template-columns:1fr}}
+.warnp{background:#fdf6e6;border-radius:10px;padding:8px 12px;color:#6b4a00;font-size:13px}
+.legend .badge{margin-right:2px}
+.cgrid{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+@media (max-width:1050px){.cgrid{grid-template-columns:1fr}}
+.pchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pchip{display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:12.5px;border:1px solid var(--border);background:#fff;border-radius:999px;padding:4px 10px 4px 6px;cursor:pointer;color:var(--text)}
+.pchip:hover{background:#f4f7fb}.pchip.on{border-color:#191919;font-weight:650}
+.pchip i{width:14px;height:14px;border-radius:4px;display:inline-block}
+.pchip small{color:var(--text2);font-variant-numeric:tabular-nums}
+.medal{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;font-size:12px;font-weight:700;background:#eef0f3;color:#5f6670}
+.medal.g1{background:#fdd835;color:#5a4500}.medal.g2{background:#cfd8dc;color:#37474f}.medal.g3{background:#f3c9a6;color:#6d3d16}
+.sbar{display:inline-block;height:8px;border-radius:4px;background:#257de0;vertical-align:middle;margin-right:6px}
+.winner{display:flex;gap:14px;align-items:center;border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin:6px 0 10px}
+.winner .sw2{width:44px;height:44px;border-radius:12px;flex:none}
+.winner .wn{font-size:22px;font-weight:700}.winner .ws{color:var(--text2);font-size:13px}
+.sec{display:flex;align-items:center;gap:10px;font-size:18px;margin:28px 0 12px;scroll-margin-top:140px}
+.sec span{display:inline-flex;width:30px;height:30px;border-radius:9px;background:#257de0;color:#fff;align-items:center;justify-content:center;font-size:15px}
+.secnav{display:flex;flex-wrap:wrap;gap:4px;margin-left:auto;align-self:center}
+.secnav a{font-size:12.5px;color:#1757ac;text-decoration:none;padding:5px 9px;border-radius:999px;background:#eef5fd}
+.secnav a:hover{background:#dbeafc}
+.vcard h2{font-size:18px;margin-top:8px}
+.vtag{display:inline-block;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:#eef0f3;color:#5f6670;text-transform:uppercase;letter-spacing:.3px}
+.vtag.x{background:#e3effc;color:#1757ac}.vtag.y{background:#fde9df;color:#a8461a}
+.dtab td{text-align:right}.dtab td:first-child{text-align:left}
+.dtab td.hx{color:#1757ac;font-weight:700}.dtab td.hy{color:#a8461a;font-weight:700}
+.rscale{margin-top:16px}.rbar{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,#ec4647,#efefef 50%,#257de0);margin:26px 6px 6px}
+.rmark{position:absolute;top:-6px;width:4px;height:24px;background:#191919;border-radius:2px;transform:translateX(-2px)}
+.rmark span{position:absolute;bottom:26px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:700}
+.rlab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--text2)}
+.regtop{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.optbox{margin-top:12px;padding:10px 12px;border-radius:10px;border:1px dashed #9aa1aa;font-size:13px;line-height:1.6}
+.okp{color:#006b12;font-weight:600}
+.clist{margin:8px 0 0;padding-left:20px;line-height:1.65}.clist li{margin:6px 0}
+.plain p{margin:0 0 8px;line-height:1.6}.plain p:last-child{margin-bottom:0}
+.out.plain{font-size:13.5px}
+.mean3 th{font-size:12px;color:var(--text2);font-weight:600;padding:6px;border-bottom:1px solid var(--border)}
+.mean3 td{vertical-align:top}.mean3 td:nth-child(2){white-space:nowrap}
+.mean3 td.mean{font-weight:400;text-align:left;color:var(--text2);font-size:12.5px;line-height:1.45;max-width:300px}
+
+/* ===== Tema verde clarito ===== */
+:root{--bg:#e6f4e8;--surface:#f6fcf6;--border:#cfe6d3;--grid:#e1efe3;--s1:#2e9a4f;--s1-dark:#237a3e}
+body{background:#e6f4e8}
+.nav{background:rgba(214,239,219,.95);border-bottom-color:#bfe0c6}
+.nav button:hover{background:#c8e8cf}.nav button.on{background:#2e9a4f;color:#fff}
+.card,.opt{background:var(--surface);box-shadow:0 1px 3px rgba(46,154,79,.08)}
+.ctl select,.ctl input,.btn,.sln,.pchip{background:#fbfefb;border-color:#c4e0ca}
+.btn:hover,.pchip:hover{background:#e3f3e6}
+.out{background:#e9f6eb}
+.tbl table th{background:#e3f3e6}
+.tbl tr.clk:hover td{background:#eef8ef}.tbl tr.on td{background:#d4eedb}
+.opt:hover{box-shadow:0 4px 18px rgba(46,154,79,.18)}
+.opt .num{background:#d4eedb;color:#1d6b35}
+.sec span{background:#2e9a4f}
+.secnav a{background:#dcf1e0;color:#1d6b35}.secnav a:hover{background:#c5e8cc}
+.answer>div{background:#eef8ef}
+.optbox{border-color:#8cc79b}
+.warnp{background:#fdf6e6}
+</style>
+</head>
+<body>
+<nav class="nav">
+  <span class="brand" data-v="home">Terrenos Cuenca</span>
+  <button data-v="home">Menú</button>
+  <button data-v="d1">1 · Terrenos en venta</button>
+  <button data-v="d2">2 · Metraje vs. valor</button>
+</nav>
+<section id="v-home" class="view">
+ <div class="home">
+  <h1>Menú principal</h1>
+  <p>Base de datos TERRENOSFINAL4 · 195 terrenos en 7 parroquias. Elige un dashboard.</p>
+  <div class="menu">
+   <button class="opt" data-v="d1"><span class="num">1</span><h3>Terrenos en venta</h3><p>Cómo son los terrenos de cada parroquia de Cuenca y cuál conviene más para comprar.</p>
+    <ul><li>Mapa de Cuenca a colores</li><li>Características: zona, servicios y alcantarillado</li><li>Precios y tamaños con sus medidas principales</li><li>Comparación entre parroquias y mejor opción</li></ul></button>
+   <button class="opt" data-v="d2"><span class="num">2</span><h3>Metraje vs. valor: regresión lineal</h3><p>Relación entre la variable explicativa (metraje) y la respuesta (valor).</p>
+    <ul><li>Variables, medidas de dispersión de x e y</li><li>Covarianza y r de Pearson</li><li>Regresión lineal: ecuación, pendiente, intercepto y R²</li><li>EMC y análisis de residuos</li><li>Función de costo interactiva con θ₀ y θ₁</li><li>Conclusiones</li></ul></button>
+  </div>
+ </div>
+</section>
+<section id="v-d1" class="view" hidden>
+<header>
+  <h1>Dashboard 1 · Terrenos en venta en Cuenca</h1>
+  <p>Conoce cómo son los terrenos de cada parroquia: cuánto cuestan, qué tamaño tienen, qué servicios ofrecen y cuál conviene más. Toca una parroquia en el mapa para empezar.</p>
+</header>
+<div class="wrap">
+
+<div class="card controls" style="position:sticky;top:57px;z-index:30">
+  <div class="ctl">¿Qué quieres analizar?
+    <select id="vari">
+      <option value="Vm2">Precio por m²</option>
+      <option value="Valor">Precio del terreno</option>
+      <option value="Metraje">Tamaño del terreno</option>
+    </select></div>
+  <div class="ctl">Zona
+    <select id="fZona"><option value="">Todas</option><option>Rural</option><option>Urbano</option></select></div>
+  <div class="ctl">Alcantarillado
+    <select id="fAlc"><option value="">Todos</option><option value="Si">Con alcantarillado</option><option value="No">Sin alcantarillado</option></select></div>
+  <div class="ctl">Servicios básicos
+    <select id="fServ"><option value="">Todos</option><option value="Si">Con servicios</option><option value="No">Sin servicios</option></select></div>
+  <div class="ctl">&nbsp;<button class="btn" id="reset">Restablecer</button></div>
+  <div class="secnav">
+    <a href="#t1">1 Mapa</a><a href="#t2">2 Características</a><a href="#t3">3 Precios y tamaños</a><a href="#t4">4 Comparación</a><a href="#t5">5 Mejor parroquia</a><a href="#t6">6 Datos</a>
+  </div>
+</div>
+
+<!-- 1 -->
+<h3 class="sec" id="t1"><span>1</span>Mapa de Cuenca y resumen</h3>
+<div class="top">
+  <div class="card">
+    <h2>Mapa parroquial de Cuenca</h2>
+    <p class="sub" id="mapSub"></p>
+    <div id="map"></div>
+    <div class="legend" id="legend"></div>
+  </div>
+  <div class="card" id="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <p class="selname" id="selName">Todas las parroquias</p>
+      <button class="btn" id="selAll">Ver todas</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <h2 style="margin-top:6px">En pocas palabras</h2>
+    <div class="out plain" id="selSummary"></div>
+  </div>
+</div>
+
+<!-- 2 -->
+<h3 class="sec" id="t2"><span>2</span>Características de los terrenos</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <h2 id="propsTitle">¿Cómo son los terrenos?</h2>
+    <p class="sub">Qué parte de los terrenos es rural o urbana y cuántos tienen servicios.</p>
+    <div class="props" id="props"></div>
+  </div>
+  <div class="card">
+    <h2>Características por parroquia</h2>
+    <p class="sub">Clic en una fila para seleccionar la parroquia.</p>
+    <div class="tbl"><table id="charTbl"></table></div>
+    <div class="out plain" id="charTxt"></div>
+  </div>
+</div>
+
+<!-- 3 -->
+<h3 class="sec" id="t3"><span>3</span>Precios y tamaños: ¿qué tan variados son?</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <h2 id="statsTitle">Medidas principales</h2>
+    <p class="sub">Cada medida con una explicación sencilla de lo que significa.</p>
+    <table class="stats mean3" id="statsTbl"></table>
+  </div>
+  <div class="card">
+    <h2 id="hTitle">¿Cuántos terrenos hay en cada rango?</h2>
+    <p class="sub">Cada barra cuenta cuántos terrenos caen en ese rango. Si las barras se juntan a la izquierda, la mayoría son baratos o pequeños y hay pocos muy altos.</p>
+    <div class="chartbox"><canvas id="cHist"></canvas></div>
+    <div class="out plain" id="histTxt"></div>
+  </div>
+</div>
+<div class="grid2">
+  <div class="card">
+    <h2 id="bxTitle">¿Dónde se concentran los valores?</h2>
+    <p class="sub">La caja contiene la mitad central de los terrenos. La línea es la mediana, el rombo el promedio y los círculos son terrenos fuera de lo común.</p>
+    <div id="box"></div>
+  </div>
+  <div class="card">
+    <h2>Prueba un valor</h2>
+    <p class="sub">Escribe un valor y te decimos si es alto, bajo o normal para la parroquia seleccionada.</p>
+    <div class="ctl" id="refLbl">Valor a comparar<input type="number" id="refVal" style="width:170px"></div>
+    <div class="out plain" id="refOut"></div>
+  </div>
+</div>
+
+<!-- 4 -->
+<h3 class="sec" id="t4"><span>4</span>Comparación entre parroquias</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <h2 id="barTitle">Promedio por parroquia</h2>
+    <p class="sub" id="barSub"></p>
+    <div class="chartbox"><canvas id="cBar"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>Tabla comparativa</h2>
+    <p class="sub" id="cmpSub"></p>
+    <div class="tbl"><table id="cmpTbl"></table></div>
+    <div class="out plain" id="cmpTxt"></div>
+  </div>
+</div>
+
+<!-- 5 -->
+<h3 class="sec" id="t5"><span>5</span>Conclusión: ¿cuál es la mejor parroquia para comprar?</h3>
+<div class="card concl">
+  <p class="sub">Para decidirlo se dio un puntaje de 0 a 100 a cada parroquia según cuatro cosas: que el m² sea barato (40 %), que los precios sean parejos (20 %), que tenga servicios básicos (20 %) y alcantarillado (20 %).</p>
+  <div id="bestTxt"></div>
+  <div class="tbl" style="margin-top:12px"><table id="bestTbl"></table></div>
+</div>
+
+<!-- 6 -->
+<h3 class="sec" id="t6"><span>6</span>Datos de los terrenos</h3>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+    <div><h2 id="recTitle">Terrenos</h2>
+    <p class="sub" style="margin:0">Puedes corregir el tamaño o el precio en la tabla y todo el dashboard se actualiza. Clic en un encabezado para ordenar.</p></div>
+    <div style="display:flex;gap:8px"><button class="btn" id="csv">Copiar datos (CSV)</button><button class="btn" id="resetData">Restaurar datos originales</button></div>
+  </div>
+  <div class="tbl" style="margin-top:12px"><table id="recTbl"></table></div>
+</div>
+
+<p class="foot">Fuente: base TERRENOSFINAL4 (195 terrenos). El mapa es un esquema simplificado de las parroquias, no un mapa catastral. Santa Isabel es un cantón vecino y se muestra aparte.</p>
+</div>
+</section>
+<section id="v-d2" class="view" hidden>
+<header>
+  <h1>Dashboard 2 · Relación entre el metraje y el valor del terreno</h1>
+  <p>Análisis de dispersión, correlación y regresión lineal simple h<sub>θ</sub>(x) = θ₀ + θ₁x. Elige la parroquia y todo se recalcula.</p>
+</header>
+<div class="wrap">
+
+<div class="card controls" style="position:sticky;top:57px;z-index:30">
+  <div class="ctl">Parroquia analizada<select id="rSel"></select></div>
+  <label class="chk" style="align-self:center"><input type="checkbox" id="rOut"> excluir valores atípicos (1,5·IQR)</label>
+  <div class="secnav">
+    <a href="#s1">1 Variables</a><a href="#s2">2 Dispersión</a><a href="#s3">3 Covarianza y r</a><a href="#s4">4 Regresión</a><a href="#s5">5 EMC y residuos</a><a href="#s6">6 Función de costo</a><a href="#s7">7 Conclusiones</a>
+  </div>
+</div>
+
+<!-- 1. VARIABLES -->
+<h3 class="sec" id="s1"><span>1</span>Identificación de las variables</h3>
+<div class="grid3" style="margin-top:0">
+  <div class="card vcard"><div class="vtag x">x · explicativa</div><h2>Metraje (m²)</h2><p class="sub" style="margin:4px 0 0">Variable independiente o predictora: es la que usamos para explicar el precio.</p></div>
+  <div class="card vcard"><div class="vtag y">y · respuesta</div><h2>Valor económico (USD)</h2><p class="sub" style="margin:4px 0 0">Variable dependiente: es la que queremos explicar y predecir a partir del metraje.</p></div>
+  <div class="card vcard"><div class="vtag">Pregunta</div><h2>¿El tamaño explica el precio?</h2><p class="sub" style="margin:4px 0 0" id="rVarN"></p></div>
+</div>
+
+<!-- 2. DISPERSIÓN -->
+<h3 class="sec" id="s2"><span>2</span>Medidas de dispersión de ambas variables</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <h2>Tabla de medidas de dispersión</h2>
+    <p class="sub">Varianza muestral s² = Σ(xᵢ − x̄)² / (n − 1) · s = √s² · CV = s / x̄ · 100 · Rango = máx − mín</p>
+    <table class="stats dtab" id="rDispTbl"></table>
+    <div class="out" id="rDispTxt"></div>
+  </div>
+  <div class="card">
+    <h2>Coeficiente de variación: x vs. y</h2>
+    <p class="sub">El CV no tiene unidades, por eso sirve para comparar la dispersión de m² con la de dólares.</p>
+    <div class="chartbox" style="height:200px"><canvas id="rcCV"></canvas></div>
+    <h2 style="margin-top:14px">Rango, media y ±1 desviación estándar</h2>
+    <p class="sub">Cada punto es un terreno · barra gris = rango (mín–máx) · franja = x̄ ± s · línea = media.</p>
+    <div id="rStrips"></div>
+  </div>
+</div>
+
+<!-- 3. COVARIANZA Y PEARSON -->
+<h3 class="sec" id="s3"><span>3</span>Covarianza y coeficiente de correlación de Pearson</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <div class="kpis" id="rKpis" style="margin-top:0"></div>
+    <table class="stats" id="rMet"></table>
+  </div>
+  <div class="card">
+    <h2>Interpretación</h2>
+    <div class="out" id="rCorrTxt" style="margin-top:6px"></div>
+    <div class="rscale" id="rRscale"></div>
+  </div>
+</div>
+
+<!-- 4. DISPERSIÓN Y REGRESIÓN -->
+<h3 class="sec" id="s4"><span>4</span>Diagrama de dispersión y regresión lineal simple</h3>
+<div class="card">
+  <div class="regtop">
+    <div>
+      <h2 id="rScTitle">Diagrama de dispersión</h2>
+      <p class="sub">Puntos = terrenos (y real) · recta naranja = modelo de mínimos cuadrados · línea punteada = ȳ.</p>
+    </div>
+    <label class="chk"><input type="checkbox" id="rRes" checked> mostrar residuos</label>
+  </div>
+  <div class="chartbox" style="height:400px"><canvas id="rcScat"></canvas></div>
+</div>
+<div class="grid2">
+  <div class="card">
+    <h2>Ecuación del modelo</h2>
+    <p class="sub">Mínimos cuadrados: θ₁ = Sxy / Sxx · θ₀ = ȳ − θ₁·x̄</p>
+    <div class="formula" id="rFormula"></div>
+    <div class="kpis" id="rModKpis"></div>
+    <div class="out" id="rModelTxt"></div>
+  </div>
+  <div class="card">
+    <h2>Análisis de la asociación</h2>
+    <div class="out" id="rAssocTxt" style="margin-top:6px"></div>
+  </div>
+</div>
+
+<!-- 5. EMC Y RESIDUOS -->
+<h3 class="sec" id="s5"><span>5</span>Error medio cuadrático (EMC) y análisis de residuos</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <h2>Error medio cuadrático</h2>
+    <p class="sub">EMC (MSE) = (1/m) Σ(yᵢ − ŷᵢ)² · RECM = √EMC (en USD) · EAM = (1/m) Σ|yᵢ − ŷᵢ| · m = número de terrenos</p>
+    <div class="kpis" id="rEmcKpis"></div>
+    <div class="out" id="rEmcTxt"></div>
+  </div>
+  <div class="card">
+    <h2>Gráfico de residuos</h2>
+    <p class="sub">Residuo e = y − ŷ frente al valor calculado. Un buen modelo deja los puntos al azar alrededor de 0, sin forma de embudo.</p>
+    <div class="chartbox" style="height:300px"><canvas id="rcRes"></canvas></div>
+  </div>
+</div>
+<div class="grid2">
+  <div class="card">
+    <h2>Capacidad predictiva</h2>
+    <p class="sub">y real vs. ŷ calculado: si el modelo predijera perfecto, todo caería sobre la diagonal.</p>
+    <div class="chartbox" style="height:280px"><canvas id="rcYY"></canvas></div>
+    <div class="out" id="rPredTxt"></div>
+  </div>
+  <div class="card">
+    <h2>Tabla: y real, ŷ calculado y residuos</h2>
+    <p class="sub">Calculado con el modelo óptimo. Puedes editar x o y para ver cómo cambia todo el análisis.</p>
+    <div class="tbl" style="max-height:470px"><table id="rTbl"></table></div>
+  </div>
+</div>
+
+<!-- 6. FUNCIÓN DE COSTO -->
+<h3 class="sec" id="s6"><span>6</span>Función de costo interactiva J(θ₀, θ₁)</h3>
+<div class="grid2" style="margin-top:0">
+  <div class="card">
+    <h2>Modifica θ₀ y θ₁</h2>
+    <p class="sub">J(θ₀,θ₁) = 1/(2m) Σ(h<sub>θ</sub>(xᵢ) − yᵢ)² = EMC / 2, con h<sub>θ</sub>(x) = θ₀ + θ₁x. Mueve los parámetros y observa cómo cambian la recta y el error.</p>
+    <div class="formula" id="rUFormula"></div>
+    <div class="sliders">
+      <div class="sl"><div class="sll"><span>θ₀ (intercepto)</span><input type="number" id="rT0n" class="sln"></div><input type="range" id="rT0" min="0" max="1000" value="500"></div>
+      <div class="sl"><div class="sll"><span>θ₁ (pendiente)</span><input type="number" id="rT1n" class="sln"></div><input type="range" id="rT1" min="0" max="1000" value="500"></div>
+    </div>
+    <div class="kpis" id="rUKpis"></div>
+    <div class="controls" style="margin:6px 0 0">
+      <button class="btn primary" id="rOpt">Ir a los parámetros óptimos</button>
+      <div class="ctl">α<input type="number" id="rAlpha" value="0.1" step="0.01" min="0.001" max="1.9" style="width:80px"></div>
+      <div class="ctl">Iteraciones<input type="number" id="rIter" value="300" step="10" min="10" style="width:90px"></div>
+      <button class="btn" id="rGD">▶ Descenso de gradiente</button>
+    </div>
+    <div style="color:var(--text2);font-size:12.5px;margin-top:6px" id="rGDinfo"></div>
+    <div class="optbox" id="rOptBox"></div>
+  </div>
+  <div class="card">
+    <h2>El modelo con tus θ</h2>
+    <p class="sub">Recta morada = tus θ · recta negra punteada = óptimo.</p>
+    <div class="chartbox" style="height:420px"><canvas id="rcMini"></canvas></div>
+  </div>
+</div>
+<div class="photo">
+  <div class="card">
+    <h2>Superficie de la función de costo</h2>
+    <p class="sub">Arrastra para girar. ● morado = tus θ · ● negro = mínimo (θ óptimos).</p>
+    <canvas id="rSurf" style="width:100%;height:400px;display:block;cursor:grab;touch-action:none"></canvas>
+  </div>
+  <div class="stack">
+    <div class="card"><h2 id="rJ0t">J(θ₀)</h2><p class="sub">Corte de la superficie con θ₁ fijo.</p><div class="chartbox" style="height:150px"><canvas id="rcJ0"></canvas></div></div>
+    <div class="card"><h2 id="rJ1t">J(θ₁)</h2><p class="sub">Corte de la superficie con θ₀ fijo.</p><div class="chartbox" style="height:150px"><canvas id="rcJ1"></canvas></div></div>
+  </div>
+</div>
+
+<!-- 7. CONCLUSIONES -->
+<h3 class="sec" id="s7"><span>7</span>Interpretación de resultados y conclusiones</h3>
+<div class="card concl"><div id="rGlobal"></div></div>
+<div class="grid2">
+  <div class="card">
+    <h2>¿Qué parroquia se adapta mejor al modelo? (R² de 0 a 1)</h2>
+    <p class="sub">0 = el metraje no explica el precio · 1 = lo explica por completo. Clic en una barra para analizarla.</p>
+    <div class="chartbox" style="height:280px"><canvas id="rcRank"></canvas></div>
+    <div class="legend" id="rScale"></div>
+  </div>
+  <div class="card">
+    <h2>Modelo por parroquia</h2>
+    <p class="sub">Ordenado de mejor a peor ajuste. Clic en una fila para analizarla.</p>
+    <div class="tbl"><table id="rRankTbl"></table></div>
+  </div>
+</div>
+<div class="card concl" style="margin-top:16px">
+  <h2>¿Cuánto cuesta el terreno y cuántos metros tiene?</h2>
+  <div class="controls" style="margin:8px 0 4px">
+    <div class="ctl">Metraje del terreno (m²)<input type="number" id="rQx" value="1000" style="width:150px"></div>
+    <div class="ctl">Presupuesto disponible (USD)<input type="number" id="rQy" value="100000" style="width:150px"></div>
+  </div>
+  <div id="rConcl"></div>
+</div>
+
+<p class="foot">Los datos son los mismos del Dashboard 1. Varianza, desviación y covarianza son muestrales (n − 1). El EMC y la función de costo J dividen para m (número de terrenos), igual que en las fórmulas de clase. El descenso de gradiente trabaja internamente con variables estandarizadas para converger, y los θ se muestran en unidades originales.</p>
+</div>
+</section>
+<div id="tip"></div>
+
+<script>
+// ================= DATOS =================
+// [ID, Metraje, Valor, Zona, Alcantarillado, Servicios, Topografía, Parroquia, URL]
+const RAW = [[1,1305.0,650000.0,"Urbano","Si","Si","Plano","El Batan","https://casas.mitula.ec/adform/24301-256-7134-49754ad1522b-8156-19ad10c-dfd7?page=1&pos=0&t_sec=1&t_pvid=8363192c-319e-447d-be3c-5a75c4df67e5&hd=false"],[2,985.0,270000.0,"Urbano","No","No","Plano","El Batan","https://casas.mitula.ec/adform/24301-256-7134-49754ad1522b-8156-19ad10c-dfd7?page=1&pos=0&t_sec=1&t_pvid=8363192c-319e-447d-be3c-5a75c4df67e5&hd=false"],[3,1640.0,2620400.0,"Rural","Si","Si","Plano","Ricaurte","https://www.icasas.ec/propiedad/f9fe-a07a-66f9dace-52ee935977b-4fc6"],[4,318.0,470000.0,"Urbano","Si","Si","Plano","El Batan","https://casas.trovit.com.ec/detail/46dc81a3-0a1d-3322-8ae5-2581facaa0e3?t_pvid=7ed5dd34-431e-46ad-afdc-0d1517182044&page=1&t_sec=1&pos=4&search_terms=bat%C3%A1n&origin=2&type=direct&trovit_type=10&search_terms=bat%C3%A1n"],[5,150.0,195000.0,"Urbano","Si","Si","Plano","El Batan","https://www.plusvalia.com/venta/inmuebles/azuay/cuenca/el-batan"],[6,283.0,350000.0,"Urbano","Si","Si","Plano","El Batan","https://www.plusvalia.com/propiedades/clasificado/veclcain-casa-el-batan-147253188.html?n_src=Listado&n_pg=1&n_pos=15"],[7,985.0,1000000.0,"Urbano","Si","No","Plano","El Batan","https://www.plusvalia.com/venta/inmuebles/azuay/cuenca/el-batan"],[8,2940.0,2940000.0,"Urbano","Si","Si","Plano","El Batan","https://www.properati.com.ec/detalle/14032-32-e22c-73e97a495bd6-19ab6cc-8b19-75f1"],[9,700.0,685000.0,"Urbano","Si","Si","Plano","El Batan","https://www.properati.com.ec/detalle/14032-32-a1-62357b9e59a0-19866bb-8057-70bc"],[10,396.0,380000.0,"Urbano","Si","Si","Plano","El Batan","https://www.plusvalia.com/venta/inmuebles/azuay/cuenca/el-batan"],[11,152.0,143000.0,"Urbano","Si","Si","Plano","El Batan","https://www.plusvalia.com/venta/inmuebles/azuay/cuenca/el-batan"],[12,147.0,135000.0,"Urbano","Si","Si","Plano","El Batan","https://www.plusvalia.com/venta/inmuebles/azuay/cuenca/el-batan"],[13,294.0,230000.0,"Urbano","Si","Si","Plano","El Batan","https://www.facebook.com/groups/gringo.cuenca/posts/2157998864607089/"],[14,210.0,161000.0,"Urbano","No","No","Plano","El Batan","https://casas.trovit.com.ec/detail/01951ea4-7c2e-73e7-9e66-1fe80b0d842a?t_pvid=7ed5dd34-431e-46ad-afdc-0d1517182044&page=1&t_sec=1&pos=5&search_terms=bat%C3%A1n&origin=2&type=direct&trovit_type=10&search_terms=bat%C3%A1n"],[15,246.0,179000.0,"Urbano","Si","Si","Plano","El Batan","https://www.plusvalia.com/propiedades/clasificado/veclcain-bonita-villa-en-venta-sector-coliseo-mayor-cuenca-63048762.html?n_src=Listado&n_pg=1&n_pos=10"],[16,404.0,225000.0,"Urbano","Si","Si","Irregular","El Batan","https://www.properati.com.ec/detalle/14032-32-e60a-8c0cb0e5e29c-19935ba-98a6-739f"],[17,570.0,295000.0,"Urbano","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-57d9-7ab2379e4ec0-578c045b-b05f-49a4"],[18,570.0,295000.0,"Urbano","Si","No","Plano","El Batan","https://www.icasas.ec/propiedad/583f-b0c5-578c04c1-7ab2379e4f26-4a0a"],[19,430.0,185000.0,"Urbano","Si","Si","Plano","Ricaurte","https://www.fazwaz.com.ec/propiedad-e-Inmueble-venta/terreno-parcela-en-venta-en-ricaurte-azuay-u4115034"],[20,340.74,140000.0,"Urbano","Si","Si","Plano","Ricaurte","https://www.icasas.ec/propiedad/214d-9a36-7d20c679-46bddc52f614-4cd5"],[21,706.0,285000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-en-san-joaquin-terreno-comercial-con-frente-a-la-145661359.html?n_src=Listado&n_pg=1&n_pos=8"],[22,453.0,180000.0,"Urbano","Si","Si","Irregular","San Joaquin","Terreno en venta en El Batán | PROPERATI"],[23,350.0,130000.0,"Urbano","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-6ff4-65905dd29f2a-19707a5-b161-7442"],[24,1800.0,640000.0,"Rural","No","Si","Plano","Turi","https://www.plusvalia.com/propiedades/clasificado/vecltein-hermoso-terreno-en-venta-la-autopista-146247899.html?n_src=Listado&n_pg=1&n_pos=1"],[25,406.0,128000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-de-venta-sector-san-joaquin-406-m-sup2-148313440.html?n_src=Listado&n_pg=1&n_pos=1"],[26,1749.0,310000.0,"Rural","No","No","Irregular","Turi","https://www.icasas.ec/propiedad/6f50-a287-19a1c53-6f38c0d910c9-7469"],[27,1300.0,390000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=12"],[28,432.0,125000.0,"Urbano","Si","Si","Plano","El Batan","https://www.icasas.ec/propiedad/8755-b8b1-5b704e83-e295e6b26b98-4c8e"],[29,253.0,73000.0,"Urbano","Si","Si","Plano","Ricaurte","https://www.icasas.ec/propiedad/4a1b-99d9-1990ccd-60fa46071a86-7ffd"],[30,2301.0,655000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=14"],[31,1000.0,280000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-cerca-al-tenis-club-en-venta-esquinero-148508293.html?n_src=Listado&n_pg=1&n_pos=3"],[32,1436.0,398500.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-hermoso-terreno-de-venta-en-urbanizacion-prado-rio-66758351.html?n_src=Listado&n_pg=1&n_pos=13"],[33,2532.0,700000.0,"Rural","No","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=9"],[34,28000.0,7700000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-Plano-en-venta-con-frente-a-la-autopista-cerca-58923324.html?n_src=Listado&n_pg=1&n_pos=9&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[35,598.94,164000.0,"Rural","No","No","Plano","Turi","https://www.icasas.ec/propiedad/77f9-a664-19a9eb8-bcf78cbf9d8c-77db"],[36,650.0,169000.0,"Rural","Si","No","Plano","San Joaquin","https://www.facebook.com/share/1Bx2uGG2Wz/?mibextid=wwXIfr"],[37,293.0,75000.0,"Rural","No","No","Irregular","Turi","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-a-poca-distancia-del-mirador-de-turi-147761833.html?n_src=Listado&n_pg=1&n_pos=5"],[38,950.0,238000.0,"Rural","Si","Si","Plano","El Valle","https://www.icasas.ec/propiedad/9bd0-b983-1963b5a-403f65a5ad21-71f4"],[39,2900.0,680000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-5416-f6d6992f0a34-fdd95193-81ca-3610"],[40,671.0,148000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.facebook.com/share/17mar8izST/?mibextid=wwXIfr"],[41,1452.0,320000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-exclusivo-sector:-san-joaquin-145197234.html?n_src=Listado&n_pg=1&n_pos=10"],[42,602.0,128000.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.properati.com.ec/detalle/14032-32-e397-777eb7f01706-19aa1d2-8a9a-702e"],[43,766.0,160000.0,"Rural","Si","Si","Plano","Turi","venta Terreno Residencial en Turi, Cuenca (BRC21783)- icasas.ec"],[44,733.0,150000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=5"],[45,2200.0,450000.0,"Rural","No","No","Irregular","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=1"],[46,240.0,49000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=11"],[47,4495.0,900000.0,"Urbano","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-116a-434f4a577c6f-bd95489f-8bcd-36f4"],[48,4495.0,900000.0,"Urbano","Si","Si","Plano","El Batan","https://www.properati.com.ec/detalle/14032-32-116a-434f4a577c6f-bd95489f-8bcd-36f4"],[49,1601.0,320000.0,"Rural","No","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=8"],[50,2468.0,475000.0,"Rural","No","No","Plano","El Batan","https://www.properati.com.ec/detalle/14032-32-dd54-2f17271edb85-79b360b3-92d0-3958"],[51,968.0,185000.0,"Urbano","Si","Si","Plano","El Batan","https://www.properati.com.ec/detalle/14032-32-ae3-cce3e17d8da-19a8456-a618-70b9"],[52,710.0,135000.0,"Rural","Si","Si","Plano","Ricaurte","https://casas.mitula.ec/adform/24301-256-12ee-13889e575bb9-8139-13a720d0-5903?page=1&pos=22&t_sec=1&t_pvid=1e9f4ab5-1e41-44c1-9bc3-88e849586cd8&hd=false"],[53,357.0,67500.0,"Urbano","Si","Si","Plano","Ricaurte","https://www.properati.com.ec/detalle/14032-32-5825-e99fb94bc2c2-76c77d30-838d-120e"],[54,941.0,175000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=2"],[55,941.0,175000.0,"Urbano","Si","Si","Plano","Ricaurte","https://www.icasas.ec/propiedad/3cd9-9402-190757d-a80a2a4d38c0-726b"],[56,1000.0,180000.0,"Rural","No","No","Plano","San Joaquin","https://www.facebook.com/share/1AJ3L9j8aG/?mibextid=wwXIfr"],[57,975.0,175000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-6ccd-20b24c95fb71-192592f-88d7-7acf"],[58,674.0,119000.0,"Rural","Si","Si","Plano","Tarqui","https://www.properati.com.ec/detalle/14032-32-7d65-fcef3af9f134-192931a-852d-7025"],[59,2774.3,411500.0,"Rural","No","No","Irregular","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=6"],[60,1000.0,168000.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-hermoso-terreno-en-venta-san-joaquin-146258381.html?n_src=Listado&n_pg=1&n_pos=2"],[61,980.0,160000.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-san-jose-de-san-joaquin-63165425.html?n_src=Listado&n_pg=1&n_pos=11"],[62,2812.0,450000.0,"Rural","No","Si","Irregular","Turi","https://www.icasas.ec/propiedad/270965"],[63,1661.0,260000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-de-venta-en-zona-residencial-y-comercial-148426233.html?n_src=Listado&n_pg=1&n_pos=12"],[64,5724.0,890000.0,"Rural","No","No","Irregular","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=4"],[65,246.25,38000.0,"Rural","No","Si","Plano","Turi","https://www.multicasainmobiliaria.com/inmuebles/terrenos-lotes-venta-azuay-cuenca-turi-venta-de-terreno-en-turi-cuenca-ecuador/2615/"],[66,1306.0,198000.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-lote-en-cuenca-sector-altos-de-san-joaquin-142879325.html?n_src=Listado&n_pg=1&n_pos=5"],[67,7743.0,1160000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.icasas.ec/propiedad/5104-a1a4-1907584-288b53b05e0f-7f5a"],[68,1500.0,220000.0,"Rural","No","No","Irregular","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=3"],[69,28000.0,4100000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-84f8-98ef40691d71-19ab70d-bd88-736d"],[70,1250.0,181250.0,"Rural","Si","Si","Plano","San Joaquin","https://www.mutualistaazuay.com/casa-propia/detalle-propiedad/unitid/405/detail/terrenos-desde-1000-m--san-joaquin"],[71,1015.0,147175.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.mutualistaazuay.com/casa-propia/detalle-propiedad/unitid/405/detail/terrenos-desde-1000-m--san-joaquin"],[72,1000.0,145000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.mutualistaazuay.com/casa-propia/detalle-propiedad/unitid/405/detail/terrenos-desde-1000-m--san-joaquin"],[73,1050.0,152250.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.mutualistaazuay.com/casa-propia/detalle-propiedad/unitid/405/detail/terrenos-desde-1000-m--san-joaquin"],[74,835.0,121075.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.mutualistaazuay.com/casa-propia/detalle-propiedad/unitid/405/detail/terrenos-desde-1000-m--san-joaquin"],[75,7743.0,1100000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=7"],[76,1600.0,225000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.icasas.ec/propiedad/704c-8910-197c791-7074bc6f241a-739f"],[77,1100.0,140000.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.facebook.com/share/1EMXZUzSoC/?mibextid=wwXIfr"],[78,224.0,28500.0,"Rural","No","Si","Irregular","Turi","https://www.icasas.ec/propiedad/cbc0-83c4-c4559e38-1b4b827d58d7-49c5"],[79,2000.0,250000.0,"Rural","No","No","Plano","San Joaquin","https://www.facebook.com/share/1FCKX8EHyq/?mibextid=wwXIfr"],[80,496.0,62000.0,"Rural","Si","Si","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-en-cuenca-sector-el-valle-st3268-66566216.html?n_src=Listado&n_pg=1&n_pos=8"],[81,625.0,78000.0,"Rural","Si","Si","Plano","El Valle","https://www.icasas.ec/propiedad/4b46-9bcf-1994486-1f278074b236-787e"],[82,1400.0,174000.0,"Rural","No","No","Irregular","Ricaurte","https://www.icasas.ec/propiedad/7bb3-991d-cc291116-1315f4a8cc81-1f8e"],[83,644.0,79990.0,"Rural","No","Si","Irregular","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-venta-de-lotes-en-chilcapamba-listo-para-construir/5336/"],[84,1600.0,192000.0,"Rural","No","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-conjunto-exclusivo-zhucay-tarqui-146248529.html?n_src=Listado&n_pg=1&n_pos=9"],[85,1600.0,192000.0,"Rural","Si","No","Irregular","Turi","https://www.icasas.ec/propiedad/eeed-ad77-190757f-33ea5588d7ee-7511"],[86,669.0,74000.0,"Rural","No","Si","Plano","Ricaurte","https://www.fazwaz.com.ec/propiedad-e-Inmueble-venta/terreno-parcela-en-venta-en-ricaurte-azuay-u5927767"],[87,769.88,84000.0,"Rural","Si","Si","Plano","Turi","https://www.icasas.ec/propiedad/f7c8-8ac8-1991164-53cd148e0c45-7109"],[88,676.0,67000.0,"Rural","No","No","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-de-676-m-sup2--en-venta-camino-al-valle-148148234.html?n_src=Listado&n_pg=1&n_pos=10"],[89,5600.0,550000.0,"Urbano","No","No","Irregular","Turi","https://casas.mitula.ec/adform/24301-256-7260-88423db469b3-bd1a-197d7ad-8197?page=1&pos=1&t_sec=1&t_pvid=d78113e6-1dff-4513-aa8e-94caab3c0e80&hd=false"],[90,207.0,20265.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-en-venta-sector-san-juan-santa-isabel-6-19-145777368.html?n_src=Listado&n_pg=1&n_pos=3"],[91,520.0,48500.0,"Rural","Si","Si","Irregular","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-vendo-sitio-en-el-valle/252/"],[92,1000.0,90000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-hermoso-terreno-en-venta-sector-zhucay-146258397.html?n_src=Listado&n_pg=1&n_pos=11"],[93,1980.0,178200.0,"Rural","Si","Si","Plano","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-bonito-terreno-Plano-1980m2-va%C2%ADa-el-valle-%24178200dlrs/4219/"],[94,2000.0,175000.0,"Rural","Si","Si","Irregular","El Valle","https://www.multicasainmobiliaria.com/inmuebles/terrenos-lotes-venta-azuay-cuenca-el-valle-terreno-a-credito/1008/"],[95,160.0,13500.0,"Rural","Si","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-de-oportunidad-en-ranco-alegre-en-148488506.html?n_src=Listado&n_pg=1&n_pos=7"],[96,240.0,20000.0,"Urbano","No","No","Plano","Turi","https://casas.mitula.ec/adform/24301-256-49af-10845bfa3a1a-c06d-90ff907a-7c25?page=1&pos=18&t_sec=1&t_pvid=d78113e6-1dff-4513-aa8e-94caab3c0e80&hd=false"],[97,240.0,20000.0,"Rural","No","Si","Irregular","Turi","https://www.icasas.ec/propiedad/7bab-bff3-90ff9000-10845bfa39a0-4935"],[98,1597.0,130000.0,"Rural","No","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-con-casa-de-eventos-yunguilla-147633238.html?n_src=Listado&n_pg=1&n_pos=24&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[99,983.23,79900.0,"Rural","No","Si","Irregular","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-terreno-en-venta-poloma-el-valle/7118/"],[100,983.32,79900.0,"Rural","No","No","Irregular","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-terreno-en-venta-poloma-el-valle/7118/"],[101,560.0,45000.0,"Rural","Si","Si","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-venta-terreno-el-valle-cuenca.-147990274.html?n_src=Listado&n_pg=1&n_pos=3"],[102,1370.0,110000.0,"Rural","Si","Si","Plano","El Valle","https://www.icasas.ec/propiedad/270387"],[103,375.0,30000.0,"Rural","No","No","Irregular","Turi","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-turi-terrenos-de-venta-en-turi/4044/"],[104,1320.0,105000.0,"Rural","Si","No","Plano","El Valle","https://www.multicasainmobiliaria.com/inmuebles/terrenos-lotes-venta-azuay-cuenca-el-valle-venta-de-terreno-%E2%80%93-sector-castilla-cruz-el-valle-2/4281/"],[105,1333.0,105000.0,"Rural","Si","Si","Irregular","Tarqui","https://casas.mitula.ec/adform/24301-256-7679-820d24509292-bea6-199352d-186d?page=1&pos=8&t_sec=1&t_pvid=63bd2bba-d412-4068-9781-3ea2d86a71d8&hd=false"],[106,3098.0,240000.0,"Rural","Si","Si","Plano","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-sector-el-valle-cuenca-147637911.html?n_src=Listado&n_pg=1&n_pos=1"],[107,670.0,52000.0,"Rural","No","Si","Irregular","Turi","https://www.icasas.ec/propiedad/a942-93fe-19978fa-90ea7325aebc-787d"],[108,1560.0,120000.0,"Rural","No","No","Irregular","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-amplio-terreno-en-venta-sector-las-lagunas-de-el-valle-t271/5129/"],[109,345.0,26483.0,"Rural","Si","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lote-en-venta-santa-isabel-azuay-centro-145780312.html?n_src=Listado&n_pg=1&n_pos=7"],[110,2870.0,220000.0,"Rural","Si","No","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-con-excelente-vista-en-la-ciudad-de-cuenca-147113876.html?n_src=Listado&n_pg=1&n_pos=4"],[111,213.0,16036.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-en-venta-sector-san-juan-santa-isabel-9-14-145777469.html?n_src=Listado&n_pg=1&n_pos=1"],[112,345.0,25939.0,"Rural","Si","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lote-en-venta-santa-isabel-azuay-centro-145777503.html?n_src=Listado&n_pg=1&n_pos=6"],[113,361.0,27097.0,"Rural","Si","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lote-en-venta-santa-isabel-azuay-centro-5-1-1-145780223.html?n_src=Listado&n_pg=1&n_pos=8"],[114,454.0,34056.0,"Rural","Si","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-en-venta-sector-san-juan-santa-isabel-8-1-145739259.html?n_src=Listado&n_pg=1&n_pos=9"],[115,1000.0,75000.0,"Rural","Si","Si","Plano","Tarqui","En Venta Excelente Terreno en La Urbanización Sina, Azuay - Plusvalía"],[116,336.0,25200.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lote-en-venta-santa-isabel-azuay-centro-5-1-3-145780382.html?n_src=Listado&n_pg=1&n_pos=5"],[117,4300.0,320000.0,"Rural","Si","Si","Irregular","El Valle","https://www.icasas.ec/propiedad/271436"],[118,1600.0,118000.0,"Rural","No","No","Plano","Ricaurte","https://www.icasas.ec/propiedad/964d-bcce-1964640-93160e2bb03b-7c3c"],[119,1980.0,157000.0,"Rural","Si","Si","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-hermoso-terreno-en-venta-Plano-1.980-m-sup2--via-el-58846132.html?n_src=Listado&n_pg=1&n_pos=9"],[120,1333.0,95000.0,"Rural","Si","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-conjunto-privado.-a-15-minutos-de-146818628.html?n_src=Listado&n_pg=1&n_pos=2"],[121,1700.0,120000.0,"Rural","No","No","Plano","El Valle","https://www.icasas.ec/propiedad/57ad-890e-cd6a98c6-9e1f0273c7d6-3cc7"],[122,1553.09,105000.0,"Rural","Si","Si","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-en-cuenca-sector-castilla-cruz-el-147931470.html?n_src=Listado&n_pg=1&n_pos=2"],[123,1200.0,78000.0,"Rural","Si","Si","Irregular","Tarqui","Terrenos de 1200 m² en Venta en El Sector de Tutupali Tarqui - Cuenca, Azuay - Plusvalía"],[124,315.0,20265.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-en-venta-sector-san-juan-santa-isabel-6-18-145777305.html?n_src=Listado&n_pg=1&n_pos=2"],[125,2307.54,148000.0,"Rural","Si","Si","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-amplio-terreno-en-chilcapamba-con-servicios-basicos-148512012.html?n_src=Listado&n_pg=1&n_pos=7"],[126,1000.0,63900.0,"Rural","No","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-lote-a-excelente-precio-a-minutos-de-cuenca.-147543653.html?n_src=Listado&n_pg=1&n_pos=6"],[127,8800.0,530000.0,"Rural","Si","Si","Plano","El Valle","https://www.icasas.ec/propiedad/9f66-ab26-19981d4-cc7a3fe64d58-7a4c"],[128,1969.0,118146.0,"Rural","No","No","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-en-venta-con-todas-las-obras-en-yunguilla-143826861.html?n_src=Listado&n_pg=1&n_pos=23&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[129,710.3,42378.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/veclcain-terreno-zona-residencial-en-venta-san-joaquin-2.300-148295220.sc=&n_pg=1&n_pos=2"],[130,1592.0,92520.0,"Rural","No","Si","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/veclcain-gran-oferta-de-terreno-en-venta-san-joaquin-2.300-148295220.sc=&n_pg=1&n_pos=2"],[131,6920.0,400000.0,"Rural","No","Si","Irregular","Turi","https://www.icasas.ec/propiedad/2c8-aa9e-197f5ca-14c526ad14-7605"],[132,2400.0,138000.0,"Rural","No","Si","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/veclcain-mega-terreno-en-venta-san-joaquin-2.300-148295220.sc=&n_pg=1&n_pos=2"],[133,2100.0,120000.0,"Rural","Si","Si","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/veclcain-terreno-con-servicios-en-venta-san-joaquin-2.300-148295220.sc=&n_pg=1&n_pos=2"],[134,1740.0,97000.0,"Rural","No","No","Irregular","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta.-63574995.html?n_src=Listado&n_pg=1&n_pos=7"],[135,6501.21,360000.0,"Rural","Si","Si","Plano","El Valle","https://www.multicasainmobiliaria.com/inmuebles/terrenos-lotes-venta-azuay-cuenca-el-valle-en-venta-amplio-terreno-en-el-sector-el-valle-cuenca/4350/"],[136,765.0,42000.0,"Rural","Si","Si","Plano","San Joaquin","https://www.plusvalia.com/propiedades/clasificado/veclcain-terreno-grande-en-venta-san-joaquin-2.300-148295220.sc=&n_pg=1&n_pos=2"],[137,1431.0,78000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein--tu-oportunidad-de-inversion-en-tarqui!-147677822.html?n_src=Listado&n_pg=1&n_pos=10"],[138,3226.0,175000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/veclcain-casa-en-venta.-63564314.html?n_src=Listado&n_pg=1&n_pos=42"],[139,2536.0,135000.0,"Rural","No","No","Plano","Ricaurte","https://www.icasas.ec/propiedad/270470"],[140,3000.0,150000.0,"Rural","Si","No","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-en-cuenca-sector-chaullayacu-tarqui-147925705.html?n_src=Listado&n_pg=1&n_pos=7"],[141,5000.0,250000.0,"Rural","No","Si","Plano","Turi","https://www.icasas.ec/propiedad/142f-bcab-1907580-de6360a38b62-7732"],[142,5000.0,250000.0,"Rural","No","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-exclusivo-en-venta-5.000-m-sup2--lotizable-la-147931364.html?n_src=Listado&n_pg=1&n_pos=28&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[143,3485.0,169000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-de-venta-en-tarqui-sector-rosa-de-oro-145190050.html?n_src=Listado&n_pg=1&n_pos=1"],[144,3009.0,144990.0,"Rural","No","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-se-vende-lote-en-yunguilla-sector-san-antonio-147434789.html?n_src=Listado&n_pg=1&n_pos=20&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[145,958.0,45000.0,"Rural","No","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lote-en-yunguilla-a-pocos-m-de-la-via-147945498.html?n_src=Listado&n_pg=1&n_pos=10"],[146,1929.0,90000.0,"Rural","No","No","Irregular","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=15"],[147,215.0,9900.0,"Rural","Si","Si","Irregular","El Valle","https://www.fazwaz.com.ec/propiedad-e-Inmueble-venta/terreno-parcela-en-venta-en-valle-azuay-u4119549"],[148,1047.0,48000.0,"Rural","Si","Si","Irregular","El Valle","https://www.icasas.ec/propiedad/7b4e-bf01-19b353b-4d12773c7d15-7bd2"],[149,1060.0,47697.0,"Rural","No","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-de-terreno-en-venta-en-catavina-148267647.html?n_src=Listado&n_pg=1&n_pos=12"],[150,1841.0,82000.0,"Rural","Si","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-sector-tarqui-146247399.html?n_src=Listado&n_pg=1&n_pos=15"],[151,1766.0,76000.0,"Rural","No","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-se-vende-lote-en-yunguilla-sector-san-antonio-147434789.html?n_src=Listado&n_pg=1&n_pos=20"],[152,462.0,20000.0,"Urbano","Si","Si","Plano","Turi","https://www.icasas.ec/propiedad/7bab-bff3-90ff9000-10845bfa39a0-4935"],[153,1608.33,67000.0,"Rural","Si","Si","Irregular","El Valle","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-1.608-m-sup2--sector-lagunas-del-sol-145154671.html?n_src=Listado&n_pg=1&n_pos=6"],[154,1608.0,67000.0,"Rural","Si","Si","Plano","El Valle","https://www.acbir-azuay.com/inmuebles/terrenos-lotes-venta-cuenca-valle-hermoso-terreno-en-venta-1608m2-sector-lagunas-del-sol-el-valle/6955/"],[155,1381.0,53000.0,"Rural","Si","Si","Plano","El Valle","https://www.icasas.ec/propiedad/271175"],[156,1247.0,47000.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-sector-san-antonio-yunguilla-147434506.html?n_src=Listado&n_pg=1&n_pos=11"],[157,2256.0,82000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-Plano-de-2-256-m-sup2--en-venta-tarqui-cuenca-147563107.html?n_src=Listado&n_pg=1&n_pos=14"],[158,1685.0,60770.0,"Rural","Si","Si","Irregular","El Valle","https://www.multicasainmobiliaria.com/inmuebles/terrenos-lotes-venta-azuay-cuenca-el-valle-venta-de-terreno-en-el-valle-cuenca-ecuador/2553/"],[159,4700.0,168000.0,"Rural","Si","Si","Irregular","Ricaurte","https://www.icasas.ec/propiedad/7e02-b30d-7180d836-a3eb219e95d3-1274"],[160,3231.0,115000.0,"Rural","No","No","Irregular","Ricaurte","https://www.icasas.ec/propiedad/271079"],[161,18000.0,630000.0,"Rural","Si","Si","Plano","Tarqui","https://www.properati.com.ec/detalle/14032-32-f60e-9731ea95ab37-19b23ad-876f-7394"],[162,9500.0,330000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-hermoso-terreno-en-venta-sector-tarqui-146249643.html?n_src=Listado&n_pg=1&n_pos=12"],[163,10000.0,330000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-tarqui-venta-de-01-hectarea-de-terreno-con-casa-144969899.html?n_src=Listado&n_pg=1&n_pos=17"],[164,9000.0,290000.0,"Rural","Si","Si","Irregular","Ricaurte","https://www.icasas.ec/propiedad/85f5-b5c8-1993b21-bc2f2400e660-7330"],[165,9500.0,290000.0,"Rural","Si","Si","Plano","Ricaurte","https://www.plusvalia.com/venta/terrenos/azuay/cuenca/ricaurte?utm_source=google&utm_medium=cpc&utm_campaign=Pmax_Sale&gad_source=13"],[166,5454.0,165000.0,"Rural","No","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-en-tarqui-sector-carmen-de-tarqui-147934775.html?n_src=Listado&n_pg=1&n_pos=8"],[167,1956.0,58960.0,"Rural","No","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-3-lotes-de-terreno-en-yunguilla-sector-los-147927057.html?n_src=Listado&n_pg=1&n_pos=17"],[168,1956.0,58860.0,"Rural","No","No","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-3-lotes-de-terreno-en-yunguilla-sector-los-147927057.html?n_src=Listado&n_pg=1&n_pos=29&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[169,2500.0,75000.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-Plano-de-venta-sector-yunguilla-t409-147791738.html?n_src=Listado&n_pg=1&n_pos=18"],[170,2522.0,75664.0,"Rural","Si","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-lotes-de-venta-en-yunguilla-azuay-sector-parque-143422301.html?n_src=Listado&n_pg=1&n_pos=19"],[171,1860.0,55000.0,"Rural","Si","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein--terreno-en-venta-gran-oportunidad-de-inversion!-148491609.html?n_src=Listado&n_pg=1&n_pos=6"],[172,1800.0,52000.0,"Urbano","Si","Si","Plano","San Joaquin","https://www.properati.com.ec/detalle/14032-32-9ea4-7bcb3044d46d-fe729d6b-90b4-30ed"],[173,1500.0,42000.0,"Rural","Si","Si","Plano","Turi","https://casas.mitula.ec/adform/24301-256-7547-b75688abec48-826e-19172b6-8d5a?page=1&pos=2&t_sec=1&t_pvid=b607008f-9d3f-461c-8721-4d688e8286f1&hd=false"],[174,6428.0,152675.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-se-vende-terreno-en-zhucay-via-tutupali-148251743.html?n_src=Listado&n_pg=1&n_pos=13"],[175,6660.0,150000.0,"Rural","No","No","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein--terreno-en-venta-en-yunguilla!-zona-de-alta-plusvalia-146919442.html?n_src=Listado&n_pg=1&n_pos=31&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[176,1230.4,25000.0,"Rural","No","No","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-sector-paz-de-portovelo-yunguilla-146455477.html?n_src=Listado&n_pg=1&n_pos=4"],[177,1900.0,35000.0,"Rural","No","No","Irregular","Turi","https://casas.mitula.ec/adform/24301-256-7101-e484f4b05b22-9d4d-19172d6-6151?page=1&pos=3&t_sec=1&t_pvid=b607008f-9d3f-461c-8721-4d688e8286f1&hd=false"],[178,5000.0,90000.0,"Rural","No","No","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-en-yunguilla-a-$18-el-m-sup2-146994925.html?n_src=Listado&n_pg=1&n_pos=21&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[179,5000.0,90000.0,"Rural","No","No","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-vendo-terreno-en-yunguilla-a-$18-el-m-sup2-146994925.html?n_src=Listado&n_pg=1&n_pos=30&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[180,2758.0,48000.0,"Rural","No","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-en-venta-terreno-de-2758-en-yunguilla-san-nicolas-147541669.html?n_src=Listado&n_pg=1&n_pos=13"],[181,3517.0,59789.0,"Rural","No","Si","Irregular","Santa Isabel","http://plusvalia.com/propiedades/clasificado/vecltein-hermosos-lotes-en-venta-en-yungilla-146258351.html?n_src=Listado&n_pg=1&n_pos=15"],[182,4005.0,56070.0,"Rural","Si","Si","Plano","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-espectaculares-terrenos-en-venta.-en-la-mejor-zona-63843968.html?n_src=Listado&n_pg=1&n_pos=16"],[183,26000.0,350000.0,"Rural","Si","Si","Plano","Tarqui","Propiedad Ganadera en Venta en Nero Yanasacha, Azuay - Plusvalía"],[184,20000.0,250000.0,"Rural","Si","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/veclhqin-tutupali-venta-de-02-ha-de-terreno-para-sembrios-o-141911057.html?n_src=Listado&n_pg=1&n_pos=26"],[185,9691.0,115000.0,"Rural","No","No","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-en-venta-sector-lentag-yunguilla-146981103.html?n_src=Listado&n_pg=1&n_pos=22&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[186,4200.0,48500.0,"Rural","No","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-amplio-terreno-de-venta-sector-rircay-yunguilla-t467-147655569.html?n_src=Listado&n_pg=1&n_pos=14"],[187,4200.0,48500.0,"Rural","Si","Si","Irregular","Santa Isabel","https://www.plusvalia.com/propiedades/clasificado/vecltein-amplio-terreno-de-venta-sector-rircay-yunguilla-t467-147655569.html?n_src=Listado&n_pg=1&n_pos=32&utm_source=share&utm_medium=copyLink&utm_campaign=property_share"],[188,4243.0,45000.0,"Rural","No","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-de-venta-en-tarqui-sector-santa-rosa-145187571.html?n_src=Listado&n_pg=1&n_pos=3"],[189,21000.0,220000.0,"Rural","Si","Si","Plano","Tarqui","En Tarqui Terreno Plano en Venta con Frente a La Vía, Azuay - Plusvalía"],[190,80000.0,800000.0,"Rural","Si","Si","Irregular","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-venta-de-terreno-de-8-hectareas-con-bosque-de-pino-en-145054544.html?n_src=Listado&n_pg=1&n_pos=32"],[191,13333.0,117000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein--oportunidad-unica-en-tarqui!-terreno-en-urbanizacion-146996274.html?n_src=Listado&n_pg=1&n_pos=36"],[192,17946.0,89000.0,"Rural","No","No","Irregular","El Valle","https://www.icasas.ec/propiedad/fa6b-9cbd-812426d7-e0f62b1c38e5-4e49"],[193,9000.0,35000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-Plano-en-venta-en-tarqui-147583664.html?n_src=Listado&n_pg=1&n_pos=19"],[194,9000.0,35000.0,"Rural","Si","Si","Plano","Tarqui","https://www.plusvalia.com/propiedades/clasificado/vecltein-terreno-Plano-en-venta-en-tarqui-147583664.html?n_src=Listado&n_pg=1&n_pos=27"],[195,82000.0,269000.0,"Rural","Si","Si","Irregular","Tarqui","Hermoso Terreno en Tutupali Chico, Cerca del Sector de Tarqui, Azuay - Plusvalía"]];
+const NAMES = {"San Joaquin":"San Joaquín","El Batan":"El Batán","Ricaurte":"Ricaurte","El Valle":"El Valle","Tarqui":"Tarqui","Turi":"Turi","Santa Isabel":"Santa Isabel"};
+const PARR = Object.keys(NAMES);
+function load(){ return RAW.map(r=>({id:r[0],m:r[1],v:r[2],zona:r[3],alc:r[4],serv:r[5],topo:r[6],p:r[7],url:r[8],edited:false})); }
+let DATA = load();
+const VARS = {Vm2:{lbl:"Valor por m²",u:"USD/m²",dec:2,cur:true},Valor:{lbl:"Valor total",u:"USD",dec:0,cur:true},Metraje:{lbl:"Metraje",u:"m²",dec:0,cur:false}};
+const get = (d,k)=> k==="Vm2" ? d.v/d.m : k==="Valor" ? d.v : d.m;
+
+// ================= MAPA (coordenadas esquemáticas) =================
+const S=2;
+const PCOL={"Molleturo":"#f5ecc2","Chaucha":"#1e88e5","Sayausí":"#43a047","San Joaquín":"#7cb342","Baños":"#e53935","Victoria del Portete":"#b3d4ef","Tarqui":"#fdd835","Cumbe":"#f6c39a","Quingeo":"#d7ccf0","Turi":"#ffa726","Cuenca urbana (El Batán)":"#ec407a","El Valle":"#26a69a","Santa Ana":"#7986cb","Paccha":"#ff7043","Nulti":"#ba68c8","Ricaurte":"#5c6bc0","Llacao":"#4db6ac","Sidcay":"#ce93d8","Octavio Cordero":"#ffcc80","Checa":"#a1887f","Chiquintad":"#bcaaa4","Sinincay":"#f48fb1","Santa Isabel (cantón vecino)":"#ab47bc"};
+const KCOL={};
+function lum(h){const n=parseInt(h.slice(1),16),r=(n>>16&255)/255,g=(n>>8&255)/255,b=(n&255)/255;const f=c=>c<=.03928?c/12.92:((c+.055)/1.055)**2.4;return .2126*f(r)+.7152*f(g)+.0722*f(b);}
+const MAP = [
+ {k:null,n:"Molleturo",pts:[[15,100],[40,60],[80,25],[140,5],[185,15],[195,50],[205,92],[190,110],[175,140],[165,170],[130,190],[95,195],[55,190],[30,170],[20,140]]},
+ {k:null,n:"Chaucha",pts:[[20,200],[55,190],[95,195],[130,190],[165,170],[180,175],[180,205],[165,225],[140,250],[110,255],[80,240],[50,225],[25,215]]},
+ {k:null,n:"Sayausí",pts:[[175,140],[190,110],[205,92],[230,100],[260,112],[285,125],[290,140],[290,160],[300,175],[298,188],[285,178],[255,180],[220,180],[195,170],[180,175],[165,170]]},
+ {k:"San Joaquin",n:"San Joaquín",pts:[[180,175],[195,170],[220,180],[255,180],[285,178],[298,188],[298,200],[280,205],[240,215],[200,225],[180,205]]},
+ {k:null,n:"Baños",pts:[[165,225],[180,205],[200,225],[240,215],[280,205],[298,200],[305,200],[305,215],[270,235],[265,245],[240,250],[215,265],[190,275],[165,280],[150,265],[140,250]]},
+ {k:null,n:"Victoria del Portete",pts:[[165,280],[190,275],[215,265],[240,250],[265,245],[275,265],[300,280],[320,285],[325,305],[300,312],[270,302],[240,302],[215,292],[190,294],[170,290]]},
+ {k:"Tarqui",n:"Tarqui",pts:[[265,245],[270,235],[305,215],[315,230],[340,235],[350,225],[370,230],[365,245],[360,260],[340,268],[310,272],[300,280],[275,265]]},
+ {k:null,n:"Cumbe",pts:[[300,280],[310,272],[340,268],[350,290],[345,315],[335,345],[318,345],[312,320],[325,305],[320,285]]},
+ {k:null,n:"Quingeo",pts:[[340,268],[360,260],[365,245],[390,250],[415,250],[425,275],[410,300],[385,315],[360,320],[345,315],[350,290]]},
+ {k:"Turi",n:"Turi",pts:[[305,200],[320,205],[345,205],[350,225],[340,235],[315,230],[305,215]]},
+ {k:"El Batan",n:"Cuenca urbana (El Batán)",lbl:"CUENCA\n(El Batán)",pts:[[300,175],[330,170],[350,175],[370,178],[365,195],[345,205],[320,205],[305,200],[298,200],[298,188]]},
+ {k:"El Valle",n:"El Valle",pts:[[345,205],[365,195],[380,200],[400,205],[395,222],[370,230],[350,225]]},
+ {k:null,n:"Santa Ana",pts:[[370,230],[395,222],[400,205],[415,195],[422,225],[415,250],[390,250],[365,245]]},
+ {k:null,n:"Paccha",pts:[[370,178],[385,165],[400,175],[415,170],[415,195],[400,205],[380,200],[365,195]]},
+ {k:null,n:"Nulti",pts:[[380,150],[395,140],[410,150],[415,170],[400,175],[385,165]]},
+ {k:"Ricaurte",n:"Ricaurte",pts:[[335,150],[345,140],[365,135],[365,150],[380,150],[385,165],[370,178],[350,175],[330,170]]},
+ {k:null,n:"Llacao",pts:[[365,135],[375,120],[390,125],[395,140],[380,150],[365,150]]},
+ {k:null,n:"Sidcay",pts:[[330,130],[335,110],[350,115],[365,105],[375,120],[365,135],[345,140]]},
+ {k:null,n:"Octavio Cordero",lbl:"O. Cordero",pts:[[335,110],[335,100],[340,80],[360,85],[365,105],[350,115]]},
+ {k:null,n:"Checa",pts:[[290,82],[320,70],[340,80],[335,100],[315,95],[295,105]]},
+ {k:null,n:"Chiquintad",pts:[[288,120],[295,105],[315,95],[335,100],[335,110],[330,130],[320,135],[290,140]]},
+ {k:null,n:"Sinincay",pts:[[290,140],[320,135],[330,130],[345,140],[335,150],[330,170],[300,175],[290,160]]},
+ {k:"Santa Isabel",n:"Santa Isabel (cantón vecino)",lbl:"SANTA ISABEL\n(cantón vecino)",inset:true,pts:[[25,285],[75,272],[125,280],[140,305],[120,335],[70,342],[30,325]]},
+];
+MAP.forEach(r=>{if(r.k)KCOL[r.k]=PCOL[r.n];});
+function centroid(p){let a=0,x=0,y=0;for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];const f=x0*y1-x1*y0;a+=f;x+=(x0+x1)*f;y+=(y0+y1)*f;}a/=2;return[x/(6*a),y/(6*a)];}
+function polyArea(p){let a=0;for(let i=0;i<p.length;i++){const[x0,y0]=p[i],[x1,y1]=p[(i+1)%p.length];a+=x0*y1-x1*y0;}return Math.abs(a/2);}
+
+// ================= ESTADÍSTICA =================
+const sum=a=>a.reduce((s,x)=>s+x,0);
+const mean=a=>a.length?sum(a)/a.length:NaN;
+function quant(s,q){ if(!s.length)return NaN; const h=(s.length-1)*q,lo=Math.floor(h);return s[lo]+(h-lo)*((s[lo+1]??s[lo])-s[lo]); }
+function sdv(a){const n=a.length;if(n<2)return NaN;const m=mean(a);return Math.sqrt(sum(a.map(x=>(x-m)**2))/(n-1));}
+function skew(a){const n=a.length;if(n<3)return NaN;const m=mean(a),s=sdv(a);return n/((n-1)*(n-2))*sum(a.map(x=>((x-m)/s)**3));}
+function kurt(a){const n=a.length;if(n<4)return NaN;const m=mean(a),s=sdv(a);return n*(n+1)/((n-1)*(n-2)*(n-3))*sum(a.map(x=>((x-m)/s)**4))-3*(n-1)**2/((n-2)*(n-3));}
+function mode(a,dec){const c={};a.forEach(x=>{const k=x.toFixed(dec);c[k]=(c[k]||0)+1});let best=null,bc=1;for(const k in c)if(c[k]>bc){bc=c[k];best=k;}return best===null?null:[+best,bc];}
+function normInv(p){ // Acklam
+ const a=[-39.6968302866538,220.946098424521,-275.928510446969,138.357751867269,-30.6647980661472,2.50662827745924],
+ b=[-54.4760987982241,161.585836858041,-155.698979859887,66.8013118877197,-13.2806815528857],
+ c=[-0.00778489400243029,-0.322396458041136,-2.40075827716184,-2.54973253934373,4.37466414146497,2.93816398269878],
+ d=[0.00778469570904146,0.32246712907004,2.445134137143,3.75440866190742];
+ const pl=0.02425;let q,r;
+ if(p<pl){q=Math.sqrt(-2*Math.log(p));return(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);}
+ if(p>1-pl){q=Math.sqrt(-2*Math.log(1-p));return-(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5])/((((d[0]*q+d[1])*q+d[2])*q+d[3])*q+1);}
+ q=p-0.5;r=q*q;return(((((a[0]*r+a[1])*r+a[2])*r+a[3])*r+a[4])*r+a[5])*q/(((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+b[4])*r+1);
+}
+function normCdf(z){const t=1/(1+0.2316419*Math.abs(z)),d=0.3989422804*Math.exp(-z*z/2);let p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p;}
+function tInv(p,v){ // Cornish-Fisher (Hill)
+ const z=normInv(p),z3=z**3,z5=z**5,z7=z**7,z9=z**9;
+ return z+(z3+z)/(4*v)+(5*z5+16*z3+3*z)/(96*v*v)+(3*z7+19*z5+17*z3-15*z)/(384*v**3)+(79*z9+776*z7+1482*z5-1920*z3-945*z)/(92160*v**4);
+}
+function describe(a,dec){
+ const s=[...a].sort((x,y)=>x-y),n=s.length,m=mean(s),sd=sdv(s);
+ const q1=quant(s,.25),q3=quant(s,.75);
+ const confv=0.95;
+ const se=sd/Math.sqrt(n), t=n>1?tInv(1-(1-confv)/2,n-1):NaN;
+ return {n,mean:m,median:quant(s,.5),mode:mode(s,dec),sd,var:sd*sd,cv:sd/m*100,se,t,ciLo:m-t*se,ciHi:m+t*se,conf:confv*100,
+   min:s[0],max:s[n-1],range:s[n-1]-s[0],q1,q3,iqr:q3-q1,skew:skew(s),kurt:kurt(s),sorted:s};
+}
+function regression(pts){ // pts [[x,y]]
+ const n=pts.length;if(n<3)return null;
+ const mx=mean(pts.map(p=>p[0])),my=mean(pts.map(p=>p[1]));
+ let sxy=0,sxx=0,syy=0;pts.forEach(([x,y])=>{sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2;syy+=(y-my)**2;});
+ const b=sxy/sxx,a=my-b*mx,r=sxy/Math.sqrt(sxx*syy);
+ return {a,b,r,r2:r*r,cov:sxy/(n-1),n};
+}
+
+// ================= FORMATO =================
+const $=id=>document.getElementById(id);
+function fmt(x,dec=2){ if(x===null||x===undefined||!isFinite(x))return"—"; return x.toLocaleString("es-EC",{minimumFractionDigits:dec,maximumFractionDigits:dec}); }
+function fv(x,k){const V=VARS[k];if(!isFinite(x))return"—";return (V.cur?"$":"")+fmt(x,V.dec)+(V.cur?"":" "+V.u);}
+function fshort(x,k){const V=VARS[k];if(!isFinite(x))return"—";let s;const ax=Math.abs(x);
+ if(ax>=1e6)s=fmt(ax/1e6,ax>=1e7?1:2)+" M";else if(ax>=1e4)s=fmt(ax/1e3,0)+" k";else s=fmt(ax,ax<100&&V.dec?1:0);
+ return (x<0?"−":"")+(V.cur?"$":"")+s+(V.cur?"":" "+V.u);}
+function cvBadge(cv){ if(!isFinite(cv))return""; if(cv<15)return'<span class="badge b-good">homogéneo</span>'; if(cv<=30)return'<span class="badge b-warn">moderado</span>'; return'<span class="badge b-bad">heterogéneo</span>'; }
+const tip=$("tip");
+function showTip(e,html){tip.innerHTML=html;tip.style.opacity=1;const x=Math.min(e.clientX+14,innerWidth-270);tip.style.left=x+"px";tip.style.top=(e.clientY+14)+"px";}
+function hideTip(){tip.style.opacity=0;}
+
+// ================= ESTADO / FILTROS =================
+let SEL=null; // null = todas
+let refTouched=false;
+function baseFiltered(){
+ const z=$("fZona").value,a=$("fAlc").value,s=$("fServ").value;
+ return DATA.filter(d=>(!z||d.zona===z)&&(!a||d.alc===a)&&(!s||d.serv===s)&&d.m>0);
+}
+const current=baseFiltered;
+const subset=(rows,p)=>p?rows.filter(d=>d.p===p):rows;
+
+// ================= RENDER MAPA =================
+const RAMP=["#cce3fd","#9dc8f7","#6aabf1","#338ced","#2370cd","#1757ac","#0e3d7e"];
+function rampColor(t){ if(!isFinite(t))return RAMP[0]; const i=Math.min(RAMP.length-1,Math.max(0,Math.round(t*(RAMP.length-1))));return RAMP[i]; }
+function metricVal(st,mm){return mm==="n"?st.n:st[mm];}
+function metricFmt(v,mm,vk){return mm==="n"?fmt(v,0)+" terrenos":mm==="cv"?fmt(v,1)+" %":fv(v,vk);}
+const MM_LBL={mean:"Media",median:"Mediana",sd:"Desviación estándar",cv:"Coef. de variación",n:"N.º de terrenos"};
+
+function lblVal(x,vk){if(!isFinite(x))return"";return fshort(x,vk)+(vk==="Vm2"?"/m²":"");}
+function drawMap(rows){
+ const vk=$("vari").value;
+ const st={};PARR.forEach(p=>{const g=rows.filter(d=>d.p===p).map(d=>get(d,vk));st[p]=g.length?describe(g,VARS[vk].dec):null;});
+ let svg=`<svg viewBox="0 0 ${440*S} ${352*S}" role="img" aria-label="Mapa de parroquias de Cuenca">`;
+ svg+=`<rect x="${12*S}" y="${262*S}" width="${142*S}" height="${88*S}" rx="10" fill="none" stroke="#c9ced4" stroke-dasharray="5 4"/>`;
+ svg+=`<text x="${18*S}" y="${270*S}" class="lbl small" style="text-anchor:start">Fuera del cantón Cuenca</text>`;
+ let labels="";
+ MAP.forEach((r,i)=>{
+  const d="M"+r.pts.map(p=>p[0]*S+","+p[1]*S).join("L")+"Z";
+  const has=r.k&&st[r.k],col=PCOL[r.n];
+  let cls="parr"+(has?"":" muted");if(r.k&&SEL===r.k)cls+=" sel";
+  svg+=`<path class="${cls}" d="${d}" fill="${col}" data-i="${i}"/>`;
+  const[cx,cy]=centroid(r.pts),area=polyArea(r.pts),dark=has&&lum(col)<0.3;
+  const txt=(r.lbl||r.n).toUpperCase().split("\n");
+  const fs=r.k?(area<900?8.5:10.5):(area<900?6.5:9);
+  const lines=txt.slice();if(has)lines.push("▸ "+lblVal(st[r.k].mean,vk));
+  lines.forEach((tl,j)=>{const isV=has&&j===lines.length-1;
+   labels+=`<text class="lbl${!r.k?" small":""}" x="${cx*S}" y="${cy*S+(j-(lines.length-1)/2)*fs*1.2+3}" style="font-size:${isV?fs+1:fs}px;${dark?"fill:#fff;":""}${isV?"font-weight:700;":""}">${tl}</text>`;});
+ });
+ svg+=labels+"</svg>";
+ $("map").innerHTML=svg;
+ $("map").querySelectorAll("path").forEach(el=>{
+  const r=MAP[+el.dataset.i];
+  el.addEventListener("mousemove",e=>{
+   if(r.k&&st[r.k]){const s=st[r.k];showTip(e,`<b>${r.n}</b><br>${VARS[vk].lbl}<br>Media: ${fv(s.mean,vk)}<br>Mediana: ${fv(s.median,vk)}<br>CV: ${fmt(s.cv,1)} %<br>n = ${s.n}<br><i>Clic para ver detalle</i>`);}
+   else if(r.k)showTip(e,`<b>${r.n}</b><br>Sin terrenos con los filtros actuales`);
+   else showTip(e,`<b>${r.n}</b><br>Sin datos en la base`);
+  });
+  el.addEventListener("mouseleave",hideTip);
+  el.addEventListener("click",()=>{ if(r.k){SEL=SEL===r.k?null:r.k;render();} });
+ });
+ $("mapSub").textContent=`Cada parroquia tiene su color. Debajo del nombre aparece el promedio del ${VW[vk].n}. Las parroquias en tono pálido no tienen terrenos en la base de datos.`;
+ $("legend").innerHTML=`<div class="pchips">${PARR.map(p=>`<button class="pchip ${SEL===p?"on":""}" data-p="${p}"><i style="background:${KCOL[p]}"></i>${NAMES[p]} <small>${st[p]?lblVal(st[p].mean,vk):"—"}</small></button>`).join("")}</div>`;
+ $("legend").querySelectorAll(".pchip").forEach(b=>b.addEventListener("click",()=>{const p=b.dataset.p;SEL=SEL===p?null:p;render();}));
+ return st;
+}
+
+// ================= TEXTOS SENCILLOS =================
+const VW={Vm2:{n:"precio por m²",lo:"más barato",hi:"más caro",bajo:"bajo",alto:"alto"},
+          Valor:{n:"precio del terreno",lo:"más barato",hi:"más caro",bajo:"bajo",alto:"alto"},
+          Metraje:{n:"tamaño",lo:"más pequeño",hi:"más grande",bajo:"pequeño",alto:"grande"}};
+function cvWord(cv){return cv<15?"muy parejos":cv<=30?"algo variados":cv<=60?"bastante variados":"muy variados";}
+const placeName=p=>p?(p==="El Batan"?"El Batán":NAMES[p]):"todas las parroquias";
+const pct=(g,f)=>g.length?g.filter(f).length/g.length*100:NaN;
+const C_BLUE="#257de0",C_BLUE_L="#b6d5f8";
+
+// ================= PANEL / RESUMEN =================
+function drawPanel(rows){
+ const vk=$("vari").value,g=subset(rows,SEL);
+ $("selName").textContent=SEL?(SEL==="El Batan"?"El Batán (Cuenca urbana)":NAMES[SEL]):"Todas las parroquias";
+ $("selAll").style.visibility=SEL?"visible":"hidden";
+ const lab={Vm2:"Precio promedio por m²",Valor:"Precio promedio del terreno",Metraje:"Tamaño promedio"};
+ $("kpis").innerHTML=["Vm2","Valor","Metraje"].map(k=>{const a=g.map(d=>get(d,k));const s=a.length?describe(a,VARS[k].dec):null;
+   return `<div class="kpi" style="${k===vk?"border-color:var(--s1);box-shadow:inset 0 0 0 1px var(--s1)":""}"><div class="k">${lab[k]}</div><div class="v">${s?fshort(s.mean,k):"—"}</div><div class="c">mediana ${s?fshort(s.median,k):"—"}</div></div>`;}).join("");
+ if(!g.length){$("selSummary").innerHTML="No hay terrenos con los filtros elegidos. Prueba quitando algún filtro.";return null;}
+ const vm=describe(g.map(d=>d.v/d.m),2),val=describe(g.map(d=>d.v),0),met=describe(g.map(d=>d.m),0);
+ const rur=pct(g,d=>d.zona==="Rural"),srv=pct(g,d=>d.serv==="Si"),alc=pct(g,d=>d.alc==="Si");
+ $("selSummary").innerHTML=`<p>En <b>${placeName(SEL)}</b> hay <b>${g.length} terrenos</b> en venta${rows.length<DATA.length?" con los filtros elegidos":""}.</p>
+  <p>El metro cuadrado cuesta en promedio <b>${fv(vm.mean,"Vm2")}</b>, pero la mitad de los terrenos cuesta menos de <b>${fv(vm.median,"Vm2")}</b> por m².${vm.mean>vm.median*1.3?" El promedio sale más alto porque unos pocos terrenos muy caros lo suben.":""}</p>
+  <p>Un terreno típico mide unos <b>${fmt(met.median,0)} m²</b> y cuesta alrededor de <b>${fv(val.median,"Valor")}</b>. Los precios por m² son <b>${cvWord(vm.cv)}</b> entre un terreno y otro.</p>
+  <p>El ${fmt(rur,0)} % de los terrenos está en zona rural, el ${fmt(srv,0)} % tiene servicios básicos y el ${fmt(alc,0)} % tiene alcantarillado.</p>`;
+ return describe(g.map(d=>get(d,vk)),VARS[vk].dec);
+}
+
+// ================= 2. CARACTERÍSTICAS =================
+function drawChars(rows){
+ const g=subset(rows,SEL);
+ $("propsTitle").textContent=`¿Cómo son los terrenos de ${placeName(SEL)}?`;
+ const prop=(f,a,b,la,lb)=>{const na=g.filter(d=>f(d)===a).length,pa=g.length?na/g.length*100:0;
+   return `<div class="pr"><div class="pl"><span><span class="sw" style="background:${C_BLUE}"></span>${la} · ${fmt(pa,0)} % (${na})</span><span>${lb} · ${fmt(100-pa,0)} % (${g.length-na})<span class="sw" style="background:#c9ced4;margin:0 0 0 4px"></span></span></div><div class="bar">${pa>0?`<span style="width:${pa}%;background:${C_BLUE}"></span>`:""}${pa<100?`<span style="flex:1;background:#c9ced4"></span>`:""}</div></div>`;};
+ $("props").innerHTML=g.length?
+  `<div class="sub" style="margin:0">Zona</div>`+prop(d=>d.zona,"Rural","Urbano","Rural","Urbana")+
+  `<div class="sub" style="margin:10px 0 0">Alcantarillado</div>`+prop(d=>d.alc,"Si","No","Tiene","No tiene")+
+  `<div class="sub" style="margin:10px 0 0">Servicios básicos (agua, luz)</div>`+prop(d=>d.serv,"Si","No","Tiene","No tiene")+
+  `<div class="sub" style="margin:10px 0 0">Tamaño</div>`+prop(d=>d.m>=1000?"G":"P","G","P","1.000 m² o más","Menos de 1.000 m²"):"Sin datos.";
+ const L=PARR.map(p=>{const h=rows.filter(d=>d.p===p);if(!h.length)return null;
+  return {p,n:h.length,rur:pct(h,d=>d.zona==="Rural"),srv:pct(h,d=>d.serv==="Si"),alc:pct(h,d=>d.alc==="Si"),medM:quant(h.map(d=>d.m).sort((a,b)=>a-b),.5)};}).filter(Boolean);
+ $("charTbl").innerHTML=`<tr><th>Parroquia</th><th class="num">Terrenos</th><th class="num">Rurales</th><th class="num">Con servicios</th><th class="num">Con alcantarillado</th><th class="num">Tamaño típico</th></tr>`+
+  L.map(o=>`<tr class="clk ${SEL===o.p?"on":""}" data-p="${o.p}"><td>${NAMES[o.p]}</td><td class="num">${o.n}</td><td class="num">${fmt(o.rur,0)} %</td><td class="num">${fmt(o.srv,0)} %</td><td class="num">${fmt(o.alc,0)} %</td><td class="num">${fmt(o.medM,0)} m²</td></tr>`).join("");
+ $("charTbl").querySelectorAll("tr.clk").forEach(tr=>tr.addEventListener("click",()=>{const p=tr.dataset.p;SEL=SEL===p?null:p;render();}));
+ if(L.length>1){
+  const mx=k=>L.slice().sort((a,b)=>b[k]-a[k])[0],mn=k=>L.slice().sort((a,b)=>a[k]-b[k])[0];
+  $("charTxt").innerHTML=`${mx("srv").p===mx("alc").p?`<b>${NAMES[mx("srv").p]}</b> es la parroquia mejor equipada: el ${fmt(mx("srv").srv,0)} % de sus terrenos tiene servicios básicos y el ${fmt(mx("alc").alc,0)} % tiene alcantarillado.`:`<b>${NAMES[mx("srv").p]}</b> es la parroquia con más terrenos con servicios básicos (${fmt(mx("srv").srv,0)} %) y <b>${NAMES[mx("alc").p]}</b> la que más tiene alcantarillado (${fmt(mx("alc").alc,0)} %).`} En cambio, en <b>${NAMES[mn("alc").p]}</b> solo el ${fmt(mn("alc").alc,0)} % tiene alcantarillado. Los terrenos más grandes están en <b>${NAMES[mx("medM").p]}</b> (unos ${fmt(mx("medM").medM,0)} m²) y los más pequeños en <b>${NAMES[mn("medM").p]}</b> (unos ${fmt(mn("medM").medM,0)} m²).`;
+ }else $("charTxt").innerHTML="";
+}
+
+// ================= 3. MEDIDAS =================
+function drawStats(rows,s){
+ const vk=$("vari").value,W=VW[vk];
+ $("statsTitle").textContent=`Medidas del ${W.n} – ${placeName(SEL)}`;
+ if(!s){$("statsTbl").innerHTML="<tr><td>Sin datos.</td></tr>";return;}
+ const uVar=vk==="Metraje"?"m⁴":vk==="Vm2"?"(USD/m²)²":"USD²";
+ const R=[
+  ["Número de terrenos",fmt(s.n,0),"Cuántos terrenos se están analizando."],
+  ["Promedio (media)",fv(s.mean,vk),`El ${W.n} si todos los terrenos fueran iguales.`],
+  ["Mediana",fv(s.median,vk),`La mitad de los terrenos está por debajo y la otra mitad por encima.${s.mean>s.median*1.3?" Es menor que el promedio porque hay algunos valores muy altos.":""}`],
+  ["Mínimo",fv(s.min,vk),`El terreno ${W.lo}.`],
+  ["Máximo",fv(s.max,vk),`El terreno ${W.hi}.`],
+  ["Rango",fv(s.range,vk),`La distancia entre el ${W.lo} y el ${W.hi}.`],
+  ["Varianza",fmt(s.var,vk==="Vm2"?2:0)+" "+uVar,"Mide qué tan separados están los valores, pero en unidades al cuadrado; por eso se usa más la desviación."],
+  ["Desviación estándar",fv(s.sd,vk),`Cuánto se aleja normalmente un terreno del promedio.`],
+  ["Coeficiente de variación",fmt(s.cv,1)+" % "+cvBadge(s.cv),`La desviación como % del promedio. Hasta 15 % los valores son parejos; más de 30 % son muy variados. Aquí son <b>${cvWord(s.cv)}</b>.`],
+  ["Cuartil 1 y cuartil 3",fv(s.q1,vk)+" – "+fv(s.q3,vk),`La mitad central de los terrenos está entre estos dos valores.`],
+ ];
+ $("statsTbl").innerHTML=`<tr><th style="text-align:left">Medida</th><th style="text-align:left">Valor</th><th style="text-align:left">¿Qué significa?</th></tr>`+R.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td class="mean">${r[2]}</td></tr>`).join("");
+}
+function drawHist(rows,s){
+ const vk=$("vari").value,W=VW[vk],g=subset(rows,SEL).map(d=>get(d,vk));
+ $("hTitle").textContent=`¿Cuántos terrenos hay en cada rango de ${W.n}?`;
+ if(cHist)cHist.destroy();
+ if(!g.length){$("histTxt").innerHTML="";return;}
+ const k=Math.max(4,Math.min(12,Math.ceil(1+3.322*Math.log10(g.length))));
+ const mn=Math.min(...g),mx=Math.max(...g),w=(mx-mn)/k||1;
+ const cnt=new Array(k).fill(0);g.forEach(x=>{cnt[Math.min(k-1,Math.floor((x-mn)/w))]++;});
+ const labels=cnt.map((_,i)=>[mn+i*w,mn+(i+1)*w]);
+ cHist=new Chart($("cHist"),{type:"bar",data:{labels:labels.map(([a,b])=>fshort(a,vk)+"–"+fshort(b,vk)),datasets:[{label:"Terrenos",data:cnt,backgroundColor:C_BLUE,borderRadius:{topLeft:4,topRight:4},borderSkipped:"bottom",categoryPercentage:1,barPercentage:.94}]},
+  options:{maintainAspectRatio:false,plugins:{legend:{display:false},
+    tooltip:{callbacks:{title:it=>{const[a,b]=labels[it[0].dataIndex];return fv(a,vk)+" – "+fv(b,vk);},label:c=>c.raw+" terrenos ("+fmt(c.raw/g.length*100,0)+" %)"}}},
+   scales:{x:{grid:{display:false},ticks:{maxRotation:45,autoSkip:true}},y:{beginAtZero:true,grid:{color:gridC},title:{display:true,text:"N.º de terrenos"},ticks:{precision:0}}}}});
+ const first2=(cnt[0]+(cnt[1]||0))/g.length*100;
+ $("histTxt").innerHTML=first2>=60?`La mayoría de los terrenos (${fmt(first2,0)} %) está en los dos primeros rangos: predominan los valores ${W.bajo}s y solo unos pocos son muy ${W.alto}s.`:`Los terrenos están repartidos en varios rangos; no hay un único valor que predomine.`;
+}
+function drawBox(rows){
+ const vk=$("vari").value,V=VARS[vk],k=1.5;
+ $("bxTitle").textContent=`¿Dónde se concentra el ${VW[vk].n}?`;
+ const ps=PARR.filter(p=>rows.some(d=>d.p===p));
+ const W=620,rowH=40,padL=110,padR=20,top=10,H=top+ps.length*rowH+34;
+ const all=rows.map(d=>get(d,vk));if(!all.length){$("box").innerHTML="";return;}
+ let lo=Math.min(...all),hi=Math.max(...all);const span=hi-lo||1;lo=Math.max(0,lo-span*.02);hi+=span*.02;
+ const X=v=>padL+(v-lo)/(hi-lo)*(W-padL-padR);
+ let svg=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">`;
+ for(let i=0;i<=5;i++){const v=lo+(hi-lo)*i/5,x=X(v);svg+=`<line x1="${x}" x2="${x}" y1="${top}" y2="${H-26}" stroke="${gridC}"/><text x="${x}" y="${H-10}" font-size="11" fill="#5f6670" text-anchor="middle">${fshort(v,vk)}</text>`;}
+ ps.forEach((p,i)=>{
+  const a=rows.filter(d=>d.p===p).map(d=>get(d,vk)).sort((x,y)=>x-y);const q1=quant(a,.25),q2=quant(a,.5),q3=quant(a,.75),iq=q3-q1,m=mean(a);
+  const wl=a.find(v=>v>=q1-k*iq),wh=[...a].reverse().find(v=>v<=q3+k*iq);const outs=a.filter(v=>v<q1-k*iq||v>q3+k*iq);
+  const y=top+i*rowH+rowH/2,on=!SEL||SEL===p,c=on?"#1757ac":"#b6d5f8",fc=on?"rgba(37,125,224,.22)":"rgba(182,213,248,.25)";
+  svg+=`<g class="bx" data-p="${p}" style="cursor:pointer"><rect x="0" y="${y-rowH/2}" width="${W}" height="${rowH}" fill="transparent"/>`;
+  svg+=`<text x="${padL-10}" y="${y+4}" font-size="12" text-anchor="end" fill="${on?"#191919":"#9aa1aa"}" font-weight="${SEL===p?700:500}">${NAMES[p]}</text>`;
+  svg+=`<line x1="${X(wl)}" x2="${X(q1)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="1.5"/><line x1="${X(q3)}" x2="${X(wh)}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="1.5"/>`;
+  svg+=`<line x1="${X(wl)}" x2="${X(wl)}" y1="${y-6}" y2="${y+6}" stroke="${c}" stroke-width="1.5"/><line x1="${X(wh)}" x2="${X(wh)}" y1="${y-6}" y2="${y+6}" stroke="${c}" stroke-width="1.5"/>`;
+  svg+=`<rect x="${X(q1)}" y="${y-11}" width="${Math.max(1,X(q3)-X(q1))}" height="22" rx="4" fill="${fc}" stroke="${c}" stroke-width="1.5"/>`;
+  svg+=`<line x1="${X(q2)}" x2="${X(q2)}" y1="${y-11}" y2="${y+11}" stroke="${on?"#0e3d7e":"#84b9f3"}" stroke-width="2.5"/>`;
+  svg+=`<path d="M${X(m)} ${y-5}L${X(m)+5} ${y}L${X(m)} ${y+5}L${X(m)-5} ${y}Z" fill="${on?"#f47230":"#f9c4a8"}" stroke="#fff" stroke-width="1"/>`;
+  outs.forEach(v=>{svg+=`<circle cx="${X(v)}" cy="${y}" r="3.5" fill="none" stroke="${on?"#ec4647":"#f5b5b5"}" stroke-width="1.5"/>`;});
+  svg+=`</g>`;
+  boxInfo[p]={n:a.length,q1,q2,q3,m,outs:outs.length};
+ });
+ svg+="</svg>";$("box").innerHTML=svg;
+ $("box").querySelectorAll(".bx").forEach(el=>{const p=el.dataset.p,b=boxInfo[p];
+  el.addEventListener("mousemove",e=>showTip(e,`<b>${NAMES[p]}</b> (${b.n} terrenos)<br>Mitad central: ${fv(b.q1,vk)} – ${fv(b.q3,vk)}<br>Mediana: ${fv(b.q2,vk)}<br>Promedio: ${fv(b.m,vk)}<br>Fuera de lo común: ${b.outs}`));
+  el.addEventListener("mouseleave",hideTip);el.addEventListener("click",()=>{SEL=SEL===p?null:p;render();});});
+}
+const boxInfo={};
+function drawTools(rows,s){
+ const vk=$("vari").value,V=VARS[vk],W=VW[vk];
+ $("refLbl").firstChild.textContent=`${W.n[0].toUpperCase()+W.n.slice(1)} a comparar (${V.u})`;
+ if(!s){$("refOut").innerHTML="Sin datos.";return;}
+ let x=parseFloat($("refVal").value);
+ if(!refTouched||isNaN(x)){x=+s.median.toFixed(V.dec);$("refVal").value=x;}
+ const below=s.sorted.filter(v=>v<=x).length,p=below/s.n*100,z=(x-s.mean)/s.sd;
+ const rare=x<s.q1-1.5*s.iqr||x>s.q3+1.5*s.iqr;
+ const where=x<s.q1?`está entre los <b>más ${W.bajo}s</b>`:x>s.q3?`está entre los <b>más ${W.alto}s</b>`:`está <b>en la zona normal</b> (la mitad central)`;
+ $("refOut").innerHTML=`<p>Un ${W.n} de <b>${fv(x,vk)}</b> en <b>${placeName(SEL)}</b> ${where}.</p>
+  <p>Es mayor o igual que el <b>${fmt(p,0)} %</b> de los terrenos (${below} de ${s.n}) y queda ${x>=s.mean?"por encima":"por debajo"} del promedio (${fv(s.mean,vk)}).</p>
+  <p>${rare?"⚠ Sería un valor <b>fuera de lo común</b> para esta parroquia.":"✓ Es un valor <b>normal</b> para esta parroquia."} <span class="note">(puntaje z = ${fmt(z,2)})</span></p>`;
+}
+
+// ================= 4. COMPARACIÓN =================
+function drawBar(rows,stAll){
+ const vk=$("vari").value,V=VARS[vk];
+ const ps=PARR.filter(p=>stAll[p]).sort((a,b)=>stAll[b].mean-stAll[a].mean);
+ $("barTitle").textContent=`Promedio del ${VW[vk].n} por parroquia`;
+ $("barSub").textContent=`Ordenado de mayor a menor. Clic en una barra para seleccionar la parroquia.`;
+ if(cBar)cBar.destroy();
+ cBar=new Chart($("cBar"),{type:"bar",data:{labels:ps.map(p=>NAMES[p]),datasets:[{label:"Promedio",data:ps.map(p=>stAll[p].mean),
+   backgroundColor:ps.map(p=>!SEL||p===SEL?C_BLUE:C_BLUE_L),borderRadius:4,borderSkipped:"left",barPercentage:.75}]},
+  options:{indexAxis:"y",maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>"Promedio: "+fv(c.raw,vk)+" · "+stAll[ps[c.dataIndex]].n+" terrenos"}}},
+   onClick:(e,el)=>{if(el.length){const p=ps[el[0].index];SEL=SEL===p?null:p;render();}},
+   scales:{x:{beginAtZero:true,grid:{color:gridC},ticks:{callback:v=>fshort(v,vk)}},y:{grid:{display:false}}}}});
+}
+function drawCmp(rows,st){
+ const vk=$("vari").value,V=VARS[vk],W=VW[vk];
+ $("cmpSub").textContent=`${W.n[0].toUpperCase()+W.n.slice(1)} (${V.u}) en cada parroquia. Clic en una fila para seleccionarla.`;
+ const tot=rows.length?describe(rows.map(d=>get(d,vk)),V.dec):null;
+ const line=(p,s,lab)=>`<tr class="clk ${SEL===p?"on":""}" data-p="${p||""}"><td>${lab}</td><td class="num">${s.n}</td><td class="num">${fv(s.mean,vk)}</td><td class="num">${fv(s.median,vk)}</td><td class="num">${fv(s.min,vk)}</td><td class="num">${fv(s.max,vk)}</td><td class="num">${fv(s.sd,vk)}</td><td class="num">${fmt(s.cv,1)} %</td><td>${cvBadge(s.cv)}</td></tr>`;
+ const ps=PARR.filter(p=>st[p]);
+ $("cmpTbl").innerHTML=`<tr><th>Parroquia</th><th class="num">Terrenos</th><th class="num">Promedio</th><th class="num">Mediana</th><th class="num">Mínimo</th><th class="num">Máximo</th><th class="num">Desviación</th><th class="num">CV</th><th>Valores</th></tr>`+
+  ps.map(p=>line(p,st[p],NAMES[p])).join("")+(tot?line("",tot,"<b>Total</b>"):"");
+ $("cmpTbl").querySelectorAll("tr.clk").forEach(tr=>tr.addEventListener("click",()=>{const p=tr.dataset.p||null;SEL=SEL===p?null:p;render();}));
+ if(ps.length>1){
+  const hi=ps.slice().sort((a,b)=>st[b].mean-st[a].mean),cvs=ps.slice().sort((a,b)=>st[a].cv-st[b].cv);
+  $("cmpTxt").innerHTML=`El ${W.n} promedio ${vk==="Metraje"?"más grande":"más alto"} está en <b>${NAMES[hi[0]]}</b> (${fv(st[hi[0]].mean,vk)}) y el ${vk==="Metraje"?"más pequeño":"más bajo"} en <b>${NAMES[hi[hi.length-1]]}</b> (${fv(st[hi[hi.length-1]].mean,vk)}). Los valores más parejos se encuentran en <b>${NAMES[cvs[0]]}</b> (CV ${fmt(st[cvs[0]].cv,0)} %) y los más variados en <b>${NAMES[cvs[cvs.length-1]]}</b> (CV ${fmt(st[cvs[cvs.length-1]].cv,0)} %).`;
+ }else $("cmpTxt").innerHTML="";
+}
+
+// ================= 6. DATOS =================
+let sortK="id",sortDir=1;
+function drawRec(rows){
+ const g=subset(rows,SEL).slice();
+ const key={id:d=>d.id,p:d=>d.p,m:d=>d.m,v:d=>d.v,vm2:d=>d.v/d.m,zona:d=>d.zona,alc:d=>d.alc,serv:d=>d.serv}[sortK];
+ g.sort((a,b)=>{const x=key(a),y=key(b);return (x>y?1:x<y?-1:0)*sortDir;});
+ $("recTitle").textContent=`Terrenos de ${placeName(SEL)} (${g.length})`;
+ const ar=k=>sortK===k?(sortDir>0?" ▲":" ▼"):"";
+ let html=`<tr><th data-k="id">ID${ar("id")}</th><th data-k="p">Parroquia${ar("p")}</th><th data-k="m" class="num">Tamaño m²${ar("m")}</th><th data-k="v" class="num">Precio USD${ar("v")}</th><th data-k="vm2" class="num">Precio/m²${ar("vm2")}</th><th data-k="zona">Zona${ar("zona")}</th><th data-k="alc">Alcantarillado${ar("alc")}</th><th data-k="serv">Servicios${ar("serv")}</th><th>Anuncio</th></tr>`;
+ html+=g.map(d=>`<tr class="${d.edited?"edited":""}"><td>${d.id}</td><td>${NAMES[d.p]}</td><td class="num"><input class="ed" type="number" data-id="${d.id}" data-f="m" value="${d.m}"></td><td class="num"><input class="ed" type="number" data-id="${d.id}" data-f="v" value="${d.v}"></td><td class="num">$${fmt(d.v/d.m,2)}</td><td>${d.zona}</td><td>${d.alc}</td><td>${d.serv}</td><td>${d.url?`<a href="${d.url}" target="_blank" rel="noopener">ver</a>`:""}</td></tr>`).join("");
+ $("recTbl").innerHTML=html;
+ $("recTbl").querySelectorAll("th[data-k]").forEach(th=>th.addEventListener("click",()=>{const k=th.dataset.k;if(sortK===k)sortDir*=-1;else{sortK=k;sortDir=1;}drawRec(current());}));
+ $("recTbl").querySelectorAll("input.ed").forEach(inp=>inp.addEventListener("change",()=>{const d=DATA.find(x=>x.id==inp.dataset.id),v=parseFloat(inp.value);if(isNaN(v)||v<=0){inp.value=d[inp.dataset.f];return;}d[inp.dataset.f]=v;d.edited=true;render();}));
+}
+
+// ================= 5. MEJOR PARROQUIA =================
+function drawBest(rows){
+ const W={precio:.4,cv:.2,serv:.2,alc:.2};
+ const L=PARR.map(p=>{const g=rows.filter(d=>d.p===p);if(g.length<3)return null;
+   const s=describe(g.map(d=>d.v/d.m),2);
+   return {p,n:g.length,med:s.median,cv:s.cv,serv:pct(g,d=>d.serv==="Si"),alc:pct(g,d=>d.alc==="Si"),
+     medM:quant(g.map(d=>d.m).sort((a,b)=>a-b),.5),medV:quant(g.map(d=>d.v).sort((a,b)=>a-b),.5)};}).filter(Boolean);
+ if(!L.length){$("bestTxt").innerHTML="No hay parroquias con al menos 3 terrenos con estos filtros.";$("bestTbl").innerHTML="";return;}
+ const nrm=(k,inv)=>{const v=L.map(o=>o[k]),lo=Math.min(...v),hi=Math.max(...v);L.forEach(o=>{const t=hi>lo?(o[k]-lo)/(hi-lo):1;o["s_"+k]=inv?1-t:t;});};
+ nrm("med",true);nrm("cv",true);nrm("serv",false);nrm("alc",false);
+ L.forEach(o=>o.score=100*(W.precio*o.s_med+W.cv*o.s_cv+W.serv*o.s_serv+W.alc*o.s_alc));
+ L.sort((a,b)=>b.score-a.score);
+ const b=L[0],sec=L[1],last=L[L.length-1];
+ const by=(k,dir)=>L.slice().sort((x,y)=>dir*(x[k]-y[k]))[0];
+ const cheap=by("med",1),exp=by("med",-1);
+ const inCuenca=L.find(o=>o.p!=="Santa Isabel");
+ $("bestTxt").innerHTML=`
+  <div class="winner"><span class="medal g1" style="width:44px;height:44px;font-size:20px">1</span><div><div class="ws">La mejor parroquia para comprar terreno es</div><div class="wn">${NAMES[b.p]} · ${fmt(b.score,0)} de 100 puntos</div></div></div>
+  <p style="line-height:1.65;margin:8px 0">Elegimos <b>${NAMES[b.p]}</b> porque ${b.p===cheap.p?"es donde el metro cuadrado sale <b>más barato</b>":"tiene un metro cuadrado accesible"}: la mitad de sus terrenos cuesta menos de <b>${fv(b.med,"Vm2")} por m²</b>. Además, el <b>${fmt(b.serv,0)} %</b> de sus terrenos tiene servicios básicos y el <b>${fmt(b.alc,0)} %</b> tiene alcantarillado, así que la mayoría ya está lista para construir. Un terreno típico allí mide unos <b>${fmt(b.medM,0)} m²</b> y cuesta cerca de <b>${usd(b.medV)}</b>.${b.cv>60?" Eso sí, los precios varían bastante, así que conviene comparar varias opciones antes de comprar.":""}</p>
+  ${b.p==="Santa Isabel"&&inCuenca?`<p class="warnp">Santa Isabel es un cantón vecino, no una parroquia de Cuenca. Dentro de Cuenca, la mejor opción es <b>${NAMES[inCuenca.p]}</b>.</p>`:""}
+  <p style="line-height:1.65;margin:8px 0">${sec?`En segundo lugar queda <b>${NAMES[sec.p]}</b> (${fmt(sec.score,0)} puntos). `:""}La opción menos conveniente es <b>${NAMES[last.p]}</b> (${fmt(last.score,0)} puntos)${last.p===exp.p?`, porque es la más cara: la mitad de sus terrenos supera los ${fv(last.med,"Vm2")} por m²`:""}${last.p!==exp.p?`. La parroquia más cara por m² es <b>${NAMES[exp.p]}</b> (${fv(exp.med,"Vm2")})`:""}.</p>
+  <p style="line-height:1.65;margin:8px 0;color:var(--text2)">En resumen: quien busca un terreno amplio, económico y con servicios encontrará las mejores opciones en <b>${NAMES[b.p]}</b>${sec?` y <b>${NAMES[sec.p]}</b>`:""}${exp.p==="El Batan"?"; quien prefiere estar dentro de la ciudad tendrá que pagar mucho más por m² en <b>El Batán</b>":`; la opción más costosa por m² es <b>${NAMES[exp.p]}</b>`}.</p>`;
+ $("bestTbl").innerHTML=`<tr><th>Puesto</th><th>Parroquia</th><th class="num">Terrenos</th><th class="num">Precio típico por m²</th><th class="num">Variación de precios</th><th class="num">Con servicios</th><th class="num">Con alcantarillado</th><th>Puntaje</th></tr>`+
+  L.map((o,i)=>`<tr class="clk ${SEL===o.p?"on":""}" data-p="${o.p}"><td><span class="medal ${i<3?"g"+(i+1):""}">${i+1}</span></td><td>${NAMES[o.p]}</td><td class="num">${o.n}</td><td class="num">${fv(o.med,"Vm2")}</td><td class="num">${fmt(o.cv,0)} %</td><td class="num">${fmt(o.serv,0)} %</td><td class="num">${fmt(o.alc,0)} %</td><td><span class="sbar" style="width:${Math.max(2,o.score)*0.9}px"></span><b>${fmt(o.score,0)}</b></td></tr>`).join("");
+ $("bestTbl").querySelectorAll("tr.clk").forEach(tr=>tr.addEventListener("click",()=>{const p=tr.dataset.p;SEL=SEL===p?null:p;render();}));
+}
+
+// ================= GRÁFICOS (config) =================
+Chart.defaults.font.family='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';
+Chart.defaults.font.size=12;Chart.defaults.color="#5f6670";
+const gridC="#eceef1";
+let cHist,cBar;
+
+// ================= RENDER GENERAL =================
+function render(){
+ const rows=current();
+ const st=drawMap(rows);
+ const s=drawPanel(rows);
+ drawChars(rows);
+ drawStats(rows,s);
+ drawHist(rows,s);
+ drawBox(rows);
+ drawTools(rows,s);
+ drawBar(rows,st);
+ drawCmp(rows,st);
+ drawBest(rows);
+ drawRec(rows);
+}
+
+// ================= EVENTOS =================
+["vari","fZona","fAlc","fServ"].forEach(id=>$(id).addEventListener("change",()=>{if(id==="vari")refTouched=false;render();}));
+$("refVal").addEventListener("input",()=>{refTouched=$("refVal").value!=="";render();});
+$("selAll").addEventListener("click",()=>{SEL=null;render();});
+$("reset").addEventListener("click",()=>{["fZona","fAlc","fServ"].forEach(i=>$(i).value="");$("vari").value="Vm2";$("refVal").value="";SEL=null;refTouched=false;render();});
+$("resetData").addEventListener("click",()=>{DATA=load();render();});
+$("csv").addEventListener("click",()=>{const rows=[["ID","Parroquia","Metraje","Valor","Valor por m2","Zona","Alcantarillado","Servicios Basicos","URL"]].concat(DATA.map(d=>[d.id,NAMES[d.p],d.m,d.v,(d.v/d.m).toFixed(4),d.zona,d.alc,d.serv,d.url]));
+ const txt=rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(";")).join("\n");const b=$("csv");
+ const ok=()=>{b.textContent="✓ Copiado";setTimeout(()=>b.textContent="Copiar datos (CSV)",1800);};
+ try{navigator.clipboard.writeText(txt).then(ok,()=>{b.textContent="No se pudo copiar";});}catch(e){b.textContent="No se pudo copiar";}});
+
+// =====================================================================
+// ======================= DASHBOARD 2: REGRESIÓN ======================
+// =====================================================================
+const RG={sel:"",t0:0,t1:0,g:[],f:null,rng:null,grid:null,path:[],yaw:-0.75,pitch:0.5,gdOn:false,gdIt:0};
+let rcScat,rcJ0,rcJ1,rcYY,rcRank,rcCV,rcRes,rcMini;
+const C_REAL="#257de0",C_MOD="#f47230",C_OPT="#191919",C_USER="#6a4ce2",C_J="#f2a600",C_RES="rgba(236,70,71,.55)";
+function fencesK(a,k){const s=a.slice().sort((x,y)=>x-y),q1=quant(s,.25),q3=quant(s,.75);return[q1-k*(q3-q1),q3+k*(q3-q1)];}
+function regRows(p,ex){
+ if(ex===undefined)ex=$("rOut").checked;
+ let g=DATA.filter(d=>d.m>0&&(!p||d.p===p));
+ if(ex&&g.length>=4){const fx=fencesK(g.map(d=>d.m),1.5),fy=fencesK(g.map(d=>d.v),1.5);
+  g=g.filter(d=>d.m>=fx[0]&&d.m<=fx[1]&&d.v>=fy[0]&&d.v<=fy[1]);}
+ return g;
+}
+function fit(g){
+ const n=g.length;if(n<3)return null;
+ const mx=mean(g.map(d=>d.m)),my=mean(g.map(d=>d.v));let sxx=0,syy=0,sxy=0,x2=0;
+ g.forEach(d=>{sxx+=(d.m-mx)**2;syy+=(d.v-my)**2;sxy+=(d.m-mx)*(d.v-my);x2+=d.m*d.m;});
+ if(sxx===0)return null;
+ const t1=sxy/sxx,t0=my-t1*mx,r=syy>0?sxy/Math.sqrt(sxx*syy):0;
+ const sse=syy*(1-r*r);
+ return {n,mx,my,sxx,syy,sxy,cov:sxy/(n-1),sdx:Math.sqrt(sxx/(n-1)),sdy:Math.sqrt(syy/(n-1)),r,r2:r*r,t0,t1,tst:r*Math.sqrt((n-2)/Math.max(1e-12,1-r*r)),pv:pTwo(r*Math.sqrt((n-2)/Math.max(1e-12,1-r*r)),n-2),
+   meanx2:x2/n,xmin:Math.min(...g.map(d=>d.m)),xmax:Math.max(...g.map(d=>d.m)),ymin:Math.min(...g.map(d=>d.v)),ymax:Math.max(...g.map(d=>d.v)),
+   sst:syy,sse,ssr:syy*r*r,emc:sse/n,recm:Math.sqrt(sse/n),se:Math.sqrt(sse/(n-2))};
+}
+function betacf(a,b,x){let c=1,d=1-(a+b)*x/(a+1);if(Math.abs(d)<1e-30)d=1e-30;d=1/d;let h=d;for(let m=1;m<=200;m++){const m2=2*m;let aa=m*(b-m)*x/((a-1+m2)*(a+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;h*=d*c;aa=-(a+m)*(a+b+m)*x/((a+m2)*(a+1+m2));d=1+aa*d;if(Math.abs(d)<1e-30)d=1e-30;c=1+aa/c;if(Math.abs(c)<1e-30)c=1e-30;d=1/d;const del=d*c;h*=del;if(Math.abs(del-1)<3e-12)break;}return h;}
+function lgam(z){const c=[76.18009172947146,-86.50532032941677,24.01409824083091,-1.231739572450155,.1208650973866179e-2,-.5395239384953e-5];let x=z,y=z,tmp=x+5.5;tmp-=(x+.5)*Math.log(tmp);let ser=1.000000000190015;for(const v of c)ser+=v/++y;return -tmp+Math.log(2.5066282746310005*ser/x);}
+function ibeta(x,a,b){if(x<=0)return 0;if(x>=1)return 1;const bt=Math.exp(lgam(a+b)-lgam(a)-lgam(b)+a*Math.log(x)+b*Math.log(1-x));return x<(a+1)/(a+b+2)?bt*betacf(a,b,x)/a:1-bt*betacf(b,a,1-x)/b;}
+function pTwo(t,df){return ibeta(df/(df+t*t),df/2,.5);}
+function fmtP(p){return p<0.0001?"< 0,0001":fmt(p,4);}
+function Jcost(g,t0,t1){let s=0;for(const d of g){const e=t0+t1*d.m-d.v;s+=e*e;}return s/(2*g.length);}
+function r2Label(r2){return r2>=.9?["muy fuerte","b-good"]:r2>=.7?["fuerte","b-good"]:r2>=.5?["bueno","b-warn"]:r2>=.3?["moderado","b-warn"]:["débil","b-bad"];}
+function r2Badge(r2){const[l,c]=r2Label(r2);return`<span class="badge ${c}">${l}</span>`;}
+function rLabel(r){const a=Math.abs(r);return a<.1?"nula":a<.3?"débil":a<.5?"moderada":a<.7?"considerable":a<.9?"fuerte":"muy fuerte";}
+const usd=(x,d=0)=>isFinite(x)?(x<0?"−$":"$")+fmt(Math.abs(x),d):"—";
+const pname=p=>p?(NAMES[p]):"todas las parroquias";
+const kpi=(k,v,c,st)=>`<div class="kpi" ${st?`style="${st}"`:""}><div class="k">${k}</div><div class="v">${v}</div><div class="c">${c||""}</div></div>`;
+function corrNum(a,b){const ma=mean(a),mb=mean(b);let s=0,sa=0,sb=0;for(let i=0;i<a.length;i++){s+=(a[i]-ma)*(b[i]-mb);sa+=(a[i]-ma)**2;sb+=(b[i]-mb)**2;}return sa&&sb?s/Math.sqrt(sa*sb):0;}
+
+// ---------- resumen del modelo óptimo (residuos, EMC...) ----------
+function resid(){
+ const f=RG.f,g=RG.g,e=g.map(d=>d.v-(f.t0+f.t1*d.m)),yh=g.map(d=>f.t0+f.t1*d.m);
+ const eam=mean(e.map(Math.abs)),w1=e.filter(x=>Math.abs(x)<=f.recm).length/e.length*100,w2=e.filter(x=>Math.abs(x)<=2*f.recm).length/e.length*100;
+ const big=g.filter((d,i)=>Math.abs(e[i])>2*f.recm);
+ const het=corrNum(yh,e.map(Math.abs));
+ const pos=e.filter(x=>x>0).length;
+ return {e,yh,eam,w1,w2,big,het,pos,meanE:mean(e),recmPct:f.recm/f.my*100};
+}
+function predLevel(f,R){return f.r2>=.7&&R.recmPct<35?["alta","b-good"]:f.r2>=.4?["moderada","b-warn"]:["baja","b-bad"];}
+
+// ---------- configuración (cuando cambia parroquia o datos) ----------
+function setupReg(){
+ stopGD();
+ RG.sel=$("rSel").value;RG.g=regRows(RG.sel);RG.f=fit(RG.g);RG.path=[];
+ const f=RG.f;
+ if(!f){RG.rng=null;RG.grid=null;drawRegAll();return;}
+ RG.t0=f.t0;RG.t1=f.t1;
+ const D0=Math.max(Math.abs(f.t0),f.sdy,1)*1.6,D1=D0/Math.sqrt(f.meanx2);
+ RG.rng={a0:f.t0-D0,b0:f.t0+D0,a1:f.t1-D1,b1:f.t1+D1};
+ const N=26,Z=[];let zmax=0;
+ for(let i=0;i<=N;i++){Z.push([]);for(let j=0;j<=N;j++){const t0=RG.rng.a0+(RG.rng.b0-RG.rng.a0)*i/N,t1=RG.rng.a1+(RG.rng.b1-RG.rng.a1)*j/N;const z=Jcost(RG.g,t0,t1);Z[i].push(z);if(z>zmax)zmax=z;}}
+ RG.grid={N,Z,zmax,jmin:Jcost(RG.g,f.t0,f.t1)};
+ for(const[id,a,b] of [["rT0",RG.rng.a0,RG.rng.b0],["rT1",RG.rng.a1,RG.rng.b1]]){const el=$(id);el.min=a;el.max=b;el.step=(b-a)/1000;}
+ $("rGDinfo").textContent="";
+ drawRegAll();
+}
+function syncSliders(){$("rT0").value=RG.t0;$("rT1").value=RG.t1;$("rT0n").value=+RG.t0.toFixed(2);$("rT1n").value=+RG.t1.toFixed(4);}
+
+function drawRegAll(){
+ const f=RG.f;
+ $("rScTitle").textContent=`Diagrama de dispersión – ${pname(RG.sel)}`;
+ [rcScat,rcJ0,rcJ1,rcYY,rcCV,rcRes,rcMini].forEach(c=>c&&c.destroy());rcScat=rcJ0=rcJ1=rcYY=rcCV=rcRes=rcMini=null;
+ if(!f){
+  ["rDispTbl","rDispTxt","rStrips","rKpis","rMet","rCorrTxt","rFormula","rModKpis","rModelTxt","rAssocTxt","rEmcKpis","rEmcTxt","rPredTxt","rTbl","rUFormula","rUKpis","rOptBox","rGlobal"].forEach(i=>$(i).innerHTML="");
+  $("rFormula").innerHTML="Se necesitan al menos 3 terrenos con metrajes distintos.";
+  const cv=$("rSurf");cv.getContext("2d").clearRect(0,0,cv.width,cv.height);
+  drawRank();drawConcl();return;
+ }
+ const R=resid();RG.R=R;
+ drawVars();drawDisp();drawCorr();drawModel(R);drawEMC(R);drawTable();
+ syncSliders();buildMini();buildJ();drawRank();drawConcl();drawDyn();drawGlobal(R);
+}
+
+// ---------- 1. variables ----------
+function drawVars(){
+ const f=RG.f;
+ $("rVarN").innerHTML=`Queremos saber si los terrenos más grandes cuestan más. Para eso se analizan <b>${f.n}</b> terrenos de <b>${pname(RG.sel)}</b>${$("rOut").checked?" (sin los casos fuera de lo común)":""}.`;
+}
+// ---------- 2. dispersión ----------
+function drawDisp(){
+ const f=RG.f,g=RG.g,xs=g.map(d=>d.m),ys=g.map(d=>d.v);
+ const dx=describe(xs,0),dy=describe(ys,0);RG.dx=dx;RG.dy=dy;
+ const row=(l,a,b)=>`<tr><td>${l}</td><td>${a}</td><td>${b}</td></tr>`;
+ $("rDispTbl").innerHTML=`<tr><td></td><td class="hx">x · Metraje (m²)</td><td class="hy">y · Valor (USD)</td></tr>`+
+  row("n",dx.n,dy.n)+row("Media",fmt(dx.mean,2)+" m²",usd(dy.mean,2))+row("Mínimo",fmt(dx.min,0)+" m²",usd(dy.min))+row("Máximo",fmt(dx.max,0)+" m²",usd(dy.max))+
+  row("<b>Rango</b>","<b>"+fmt(dx.range,0)+" m²</b>","<b>"+usd(dy.range)+"</b>")+
+  row("<b>Varianza s²</b>","<b>"+fmt(dx.var,2)+"</b> m⁴","<b>"+fmt(dy.var,2)+"</b> USD²")+
+  row("<b>Desviación estándar s</b>","<b>"+fmt(dx.sd,2)+" m²</b>","<b>"+usd(dy.sd,2)+"</b>")+
+  row("<b>Coef. de variación CV</b>","<b>"+fmt(dx.cv,2)+" %</b> "+cvBadge(dx.cv),"<b>"+fmt(dy.cv,2)+" %</b> "+cvBadge(dy.cv));
+ const more=dx.cv>dy.cv?"el metraje":"el valor";
+ $("rDispTxt").innerHTML=`<p><b>Tamaño:</b> los terrenos van desde ${fmt(dx.min,0)} hasta ${fmt(dx.max,0)} m², una diferencia (rango) de ${fmt(dx.range,0)} m². En promedio miden ${fmt(dx.mean,0)} m², pero normalmente se alejan unos <b>${fmt(dx.sd,0)} m²</b> de ese promedio (desviación estándar).</p>
+  <p><b>Precio:</b> van desde ${usd(dy.min)} hasta ${usd(dy.max)} (rango de ${usd(dy.range)}). El promedio es ${usd(dy.mean)} y la desviación estándar es <b>${usd(dy.sd)}</b>.</p>
+  <p>La varianza está en unidades al cuadrado (m⁴ y USD²), por eso es más fácil leer la desviación estándar. Para comparar ambas variables usamos el <b>coeficiente de variación</b>: ${fmt(dx.cv,0)} % en el tamaño y ${fmt(dy.cv,0)} % en el precio. ${dx.cv>30&&dy.cv>30?`Los dos son muy altos: hay terrenos muy distintos entre sí, así que el promedio no representa bien a todos. ${dx.cv>dy.cv?"El tamaño":"El precio"} es la variable más dispersa.`:dx.cv<=30&&dy.cv<=30?"Los dos son bajos: los terrenos son bastante parecidos entre sí.":`${dx.cv>dy.cv?"El tamaño":"El precio"} varía mucho más que ${dx.cv>dy.cv?"el precio":"el tamaño"}.`}</p>`;
+ rcCV=new Chart($("rcCV"),{type:"bar",data:{labels:["x · Metraje","y · Valor"],datasets:[{label:"CV (%)",data:[dx.cv,dy.cv],backgroundColor:[C_REAL,C_MOD],borderRadius:4,borderSkipped:"left",barPercentage:.6}]},
+  options:{indexAxis:"y",maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>"CV = "+fmt(c.raw,2)+" %"}}},
+   scales:{x:{beginAtZero:true,grid:{color:gridC},title:{display:true,text:"Coeficiente de variación (%)"},ticks:{callback:v=>v+" %"}},y:{grid:{display:false}}}}});
+ $("rStrips").innerHTML=strip(xs,dx,"x · Metraje",v=>fshort(v,"Metraje"),C_REAL)+strip(ys,dy,"y · Valor",v=>fshort(v,"Valor"),C_MOD);
+}
+function strip(a,s,lab,fm,col){
+ const W=600,H=92,pl=12,pr=12,lo=Math.min(s.min,s.mean-s.sd),hi=Math.max(s.max,s.mean+s.sd),X=v=>pl+(v-lo)/((hi-lo)||1)*(W-pl-pr);
+ let g=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;margin-bottom:6px"><text x="${pl}" y="13" font-size="12" font-weight="600" fill="#191919">${lab}</text>`;
+ const yb=46;
+ g+=`<rect x="${X(Math.max(lo,s.mean-s.sd))}" y="${yb-16}" width="${X(s.mean+s.sd)-X(Math.max(lo,s.mean-s.sd))}" height="32" rx="4" fill="${col}" opacity=".14"/>`;
+ g+=`<line x1="${X(s.min)}" x2="${X(s.max)}" y1="${yb+22}" y2="${yb+22}" stroke="#9aa1aa" stroke-width="3" stroke-linecap="round"/>`;
+ a.forEach((v,i)=>{g+=`<circle cx="${X(v)}" cy="${yb+((i*37)%21)-10}" r="3" fill="${col}" fill-opacity=".55"/>`;});
+ g+=`<line x1="${X(s.mean)}" x2="${X(s.mean)}" y1="${yb-18}" y2="${yb+18}" stroke="#191919" stroke-width="2"/>`;
+ g+=`<text x="${X(s.min)}" y="${H-4}" font-size="10.5" fill="#5f6670" text-anchor="start">mín ${fm(s.min)}</text><text x="${X(s.max)}" y="${H-4}" font-size="10.5" fill="#5f6670" text-anchor="end">máx ${fm(s.max)}</text>`;
+ g+=`<text x="${Math.min(W-150,X(s.mean)+5)}" y="${yb-20}" font-size="10.5" fill="#191919">x̄ ${fm(s.mean)} · s ${fm(s.sd)}</text></svg>`;
+ return g;
+}
+// ---------- 3. covarianza y Pearson ----------
+function drawCorr(){
+ const f=RG.f;
+ $("rKpis").innerHTML=kpi("Covarianza Sxy",fshort(f.cov,"Metraje").replace(" m²",""),f.cov>=0?"positiva":"negativa")+kpi("r de Pearson",fmt(f.r,4),"correlación "+rLabel(f.r))+kpi("R²",fmt(f.r2,4),fmt(f.r2*100,1)+" % explicado");
+ $("rMet").innerHTML=[
+  ["Sxy = Σ(x−x̄)(y−ȳ) / (n−1)",fmt(f.cov,2)],
+  ["Sx (desv. del metraje)",fmt(f.sdx,2)+" m²"],["Sy (desv. del valor)",usd(f.sdy,2)],
+  ["Prueba de significancia: t = r·√(m−2) / √(1−r²)",`t = <b>${fmt(f.tst,3)}</b> · gl = ${f.n-2} · valor p = <b>${fmtP(f.pv)}</b>`],
+  ["r = Sxy / (Sx · Sy)",`${fmt(f.cov,0)} / (${fmt(f.sdx,2)} · ${fmt(f.sdy,2)}) = <b>${fmt(f.r,4)}</b>`],
+ ].map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("");
+ $("rCorrTxt").innerHTML=`<p>La <b>covarianza</b> es ${fmt(f.cov,0)}. Como es ${f.cov>=0?"<b>positiva</b>, nos dice que cuando el tamaño sube, el precio también tiende a subir":"<b>negativa</b>, nos dice que cuando el tamaño sube, el precio tiende a bajar"}. Su número es enorme porque mezcla m² con dólares, así que no sirve para saber si la relación es fuerte o débil.</p>
+  <p>Para eso está la <b>correlación de Pearson (r = ${fmt(f.r,3)})</b>, que siempre va de −1 a 1. Mientras más cerca de 1, más claro es que a más metros, más precio. Aquí la relación es <b>${f.r>=0?"positiva":"negativa"} y ${rLabel(f.r)}</b>: ${Math.abs(f.r)<0.3?"el tamaño casi no ayuda a saber cuánto cuesta un terreno.":Math.abs(f.r)<0.5?"el tamaño influye en el precio, pero hay muchos terrenos que no siguen esa regla.":Math.abs(f.r)<0.7?"el tamaño influye bastante en el precio, aunque con excepciones.":"el tamaño y el precio van claramente de la mano."}</p>`;
+ $("rCorrTxt").innerHTML+=`<p><b>¿Es una relación real o casualidad?</b> Con la prueba t de Pearson se obtiene t = ${fmt(f.tst,2)} y un valor p de ${fmtP(f.pv)}. ${f.pv<0.05?`Como p es menor que 0,05, con un 95 % de confianza la relación entre metraje y valor <b>es estadísticamente significativa</b>: no se debe al azar de la muestra, aunque ${Math.abs(f.r)<0.5?"sea débil":"tiene la fuerza indicada arriba"}.`:`Como p es mayor que 0,05, <b>no hay evidencia suficiente</b> (con 95 % de confianza) para afirmar que exista una relación lineal entre metraje y valor en estos datos.`}</p>`;
+ const pos=(f.r+1)/2*100;
+ $("rRscale").innerHTML=`<div class="rbar"><div class="rmark" style="left:${pos}%"><span>r = ${fmt(f.r,2)}</span></div></div><div class="rlab"><span>−1 negativa perfecta</span><span>0 sin relación</span><span>+1 positiva perfecta</span></div>`;
+}
+// ---------- 4. modelo + dispersión ----------
+function drawModel(R){
+ const f=RG.f;
+ $("rFormula").innerHTML=`h<sub>θ</sub>(x) = θ₀ + θ₁x<br><span>Valor = ${usd(f.t0,2)} ${f.t1<0?"−":"+"} ${fmt(Math.abs(f.t1),4)} · Metraje</span>`;
+ $("rModKpis").innerHTML=kpi("Pendiente θ₁",fmt(f.t1,4),"USD por cada m²")+kpi("Intercepto θ₀",fshort(f.t0,"Valor"),"valor cuando x = 0")+kpi("R²",fmt(f.r2,4),r2Label(f.r2)[0]);
+ $("rModelTxt").innerHTML=`<p><b>Cómo se calcula:</b> θ₁ = Sxy / Sxx = ${fmt(f.sxy,0)} / ${fmt(f.sxx,0)} = <b>${fmt(f.t1,4)}</b> y θ₀ = ȳ − θ₁·x̄ = ${fmt(f.my,2)} − ${fmt(f.t1,4)} × ${fmt(f.mx,2)} = <b>${usd(f.t0,2)}</b>.</p>
+  <p><b>Pendiente (θ₁):</b> por cada metro cuadrado adicional, el precio ${f.t1>=0?"sube":"baja"} en promedio <b>${usd(Math.abs(f.t1),2)}</b>.</p>
+  <p><b>Intercepto (θ₀):</b> es el punto donde la recta empieza (un terreno de 0 m²). No tiene un significado real porque no existen terrenos de 0 m²; solo sirve para ubicar la recta.</p>
+  <p><b>Coeficiente de determinación:</b> R² = 1 − SS<sub>res</sub> / SS<sub>tot</sub> = 1 − ${fmt(f.sse,0)} / ${fmt(f.sst,0)} = <b>${fmt(f.r2,4)}</b>, donde SS<sub>res</sub> = Σ(yᵢ − ŷᵢ)² y SS<sub>tot</sub> = Σ(yᵢ − ȳ)². En regresión lineal simple coincide con r² (${fmt(f.r,4)}² = ${fmt(f.r2,4)}).</p>
+  <p><b>¿Qué significa R² = ${fmt(f.r2,3)}?</b> El tamaño explica el <b>${fmt(f.r2*100,0)} %</b> de las diferencias de precio entre los terrenos. El ${fmt(100-f.r2*100,0)} % restante se debe a otras cosas, como la ubicación, los servicios o la forma del terreno.</p>`;
+ const nb=R.big.length;
+ $("rAssocTxt").innerHTML=`<p>Al mirar el diagrama de dispersión vemos que:</p>
+  <p>• <b>Dirección:</b> ${f.r>=0?"la nube de puntos sube de izquierda a derecha, es decir, los terrenos grandes tienden a costar más":"la nube de puntos baja, es decir, los terrenos grandes tienden a costar menos"}.</p>
+  <p>• <b>Fuerza:</b> la relación es ${rLabel(f.r)}. ${f.r2>=.5?"Los puntos se mantienen bastante cerca de la recta.":"Muchos puntos quedan lejos de la recta, así que hay terrenos del mismo tamaño con precios muy distintos."}</p>
+  <p>• <b>Casos especiales:</b> ${nb?`hay ${nb} terreno${nb===1?"":"s"} muy alejado${nb===1?"":"s"} de la recta (ID ${R.big.slice(0,6).map(d=>d.id).join(", ")}${nb>6?"…":""}), que pueden mover mucho el resultado.`:"no hay terrenos muy alejados de la recta."} ${$("rOut").checked?"":"Puedes marcar “excluir valores atípicos” arriba para ver cómo cambia todo sin ellos."}</p>
+  <p>• <b>En resumen:</b> ${f.r2>=.7?"el tamaño es un buen indicador del precio.":f.r2>=.3?"el tamaño ayuda a explicar el precio, pero no lo determina por completo.":"el tamaño por sí solo dice poco sobre el precio de un terreno."}</p>`;
+ drawScat();
+}
+function drawScat(){
+ if(rcScat)rcScat.destroy();
+ const f=RG.f,g=RG.g,x0=Math.min(0,f.xmin),x1=f.xmax*1.03;
+ const res=[];if($("rRes").checked)g.forEach(d=>{res.push({x:d.m,y:d.v},{x:d.m,y:f.t0+f.t1*d.m},{x:d.m,y:null});});
+ rcScat=new Chart($("rcScat"),{type:"scatter",data:{datasets:[
+   {label:"y real",data:g.map(d=>({x:d.m,y:d.v,d})),backgroundColor:"rgba(37,125,224,.8)",borderColor:"#fff",borderWidth:1,pointRadius:5,pointHoverRadius:7,order:1},
+   {label:"ŷ calculado",data:g.map(d=>({x:d.m,y:f.t0+f.t1*d.m,d})),backgroundColor:"#fff",borderColor:C_MOD,borderWidth:1.5,pointRadius:3.5,order:2},
+   {type:"line",label:`ŷ = ${fshort(f.t0,"Valor")} + ${fmt(f.t1,2)}·x`,data:[{x:x0,y:f.t0+f.t1*x0},{x:x1,y:f.t0+f.t1*x1}],borderColor:C_MOD,borderWidth:2.5,pointRadius:0,pointHitRadius:0,order:3},
+   {type:"line",label:`ȳ = ${fshort(f.my,"Valor")}`,data:[{x:x0,y:f.my},{x:x1,y:f.my}],borderColor:"#9aa1aa",borderWidth:1.5,borderDash:[3,4],pointRadius:0,pointHitRadius:0,order:4},
+   {type:"line",label:"Residuos",data:res,borderColor:C_RES,borderWidth:1,pointRadius:0,pointHitRadius:0,spanGaps:false,order:5},
+ ]},options:{maintainAspectRatio:false,animation:false,
+  plugins:{legend:{position:"top",align:"end",labels:{boxWidth:12,filter:(it,data)=>data.datasets[it.datasetIndex].data.length>0}},
+   tooltip:{filter:c=>c.datasetIndex<=1,callbacks:{label:c=>{const d=c.raw.d;const yh=f.t0+f.t1*d.m;return[`ID ${d.id} · ${NAMES[d.p]}`,`x = ${fmt(d.m,0)} m²`,`y real = ${usd(d.v)}`,`ŷ calculado = ${usd(yh)}`,`residuo = ${usd(d.v-yh)}`];}}}},
+  scales:{x:{type:"linear",title:{display:true,text:"x = Metraje (m²) · variable explicativa"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Metraje")}},
+          y:{title:{display:true,text:"y = Valor (USD) · variable respuesta"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Valor")}}}}});
+}
+// ---------- 5. EMC y residuos ----------
+function drawEMC(R){
+ const f=RG.f,[pl,pc]=predLevel(f,R);
+ $("rEmcKpis").innerHTML=kpi("EMC (MSE)",fshort(f.emc,"Metraje").replace(" m²",""),"USD²")+kpi("RECM = √EMC",usd(f.recm),fmt(R.recmPct,1)+" % de ȳ")+kpi("EAM",usd(R.eam),"error absoluto medio");
+ $("rEmcTxt").innerHTML=`<p><b>Cálculo:</b> EMC = (1/m) Σ(yᵢ − ŷᵢ)² = SS<sub>res</sub> / m = ${fmt(f.sse,0)} / ${f.n} = <b>${fmt(f.emc,0)}</b>, donde m = ${f.n} terrenos.</p>
+  <p>Este número está en dólares al cuadrado y por eso es difícil de leer. Si le sacamos la raíz obtenemos la <b>RECM = ${usd(f.recm)}</b>, que es el tamaño típico del error al estimar el precio de un terreno (dando más peso a los errores grandes). Equivale al <b>${fmt(R.recmPct,0)} %</b> del precio promedio (${usd(f.my)}).</p>
+  <p>${R.recmPct<20?"Es un error pequeño: el modelo estima bastante bien.":R.recmPct<50?"Es un error considerable: las estimaciones sirven como referencia, pero no son exactas.":"Es un error muy grande: el modelo falla mucho al estimar precios individuales."} El error absoluto medio (EAM) es ${usd(R.eam)}${R.eam<f.recm*0.75?"; como es bastante menor que la RECM, significa que unos pocos terrenos tienen errores enormes":""}.</p>
+  <p>Este EMC es el más pequeño que se puede conseguir con una línea recta. En la sección 6 puedes comprobar que cualquier otro θ₀ o θ₁ da un error mayor.</p>`;
+ rcRes=new Chart($("rcRes"),{type:"scatter",data:{datasets:[
+   {label:"Residuos",data:RG.g.map((d,i)=>({x:R.yh[i],y:R.e[i],d})),backgroundColor:RG.g.map((d,i)=>Math.abs(R.e[i])>2*f.recm?"rgba(236,70,71,.85)":"rgba(37,125,224,.75)"),borderColor:"#fff",borderWidth:1,pointRadius:5},
+   ...[[0,"#191919",[],"e = 0"],[f.recm,"#9aa1aa",[5,4],"± RECM"],[-f.recm,"#9aa1aa",[5,4],""],[2*f.recm,"#ec4647",[2,4],"± 2·RECM"],[-2*f.recm,"#ec4647",[2,4],""]].map(([y,c,dash,l])=>{
+     const xs=R.yh,lo=Math.min(...xs),hi=Math.max(...xs);return {type:"line",label:l,data:[{x:lo,y},{x:hi,y}],borderColor:c,borderDash:dash,borderWidth:1.3,pointRadius:0,pointHitRadius:0};})
+ ]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{position:"top",align:"end",labels:{boxWidth:12,filter:it=>!!it.text}},
+   tooltip:{filter:c=>c.datasetIndex===0,callbacks:{label:c=>[`ID ${c.raw.d.id} · ${fmt(c.raw.d.m,0)} m²`,`ŷ = ${usd(c.raw.x)}`,`residuo = ${usd(c.raw.y)}`]}}},
+  scales:{x:{title:{display:true,text:"ŷ calculado (USD)"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Valor")}},y:{title:{display:true,text:"Residuo e = y − ŷ (USD)"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Valor")}}}}});
+ buildYY();
+ $("rPredTxt").innerHTML=`<p>Capacidad para predecir: <span class="badge ${pc}">${pl}</span></p>
+  <p>• Los errores se compensan: en ${R.pos} terrenos el modelo se queda corto y en ${f.n-R.pos} se pasa, y en total suman casi cero.</p>
+  <p>• El <b>${fmt(R.w1,0)} %</b> de los terrenos tiene un error menor a ${usd(f.recm)} (1 RECM) y el <b>${fmt(R.w2,0)} %</b> menor al doble. ${R.big.length?`${R.big.length} terreno${R.big.length===1?"":"s"} (en rojo) tiene${R.big.length===1?"":"n"} errores mucho más grandes.`:""}</p>
+  <p>• ${R.het>0.3?"Los errores crecen en los terrenos más caros (la nube de residuos se abre como un embudo): el modelo funciona peor con terrenos de precio alto.":"Los errores se reparten de forma parecida en todos los precios, sin forma de embudo."}</p>
+  <p>• <b>Conclusión:</b> ${pl==="alta"?"el modelo predice bien el precio de un terreno a partir de su tamaño.":pl==="moderada"?"el modelo sirve para tener una idea aproximada del precio, pero con un margen de error amplio.":"el modelo no es confiable para predecir el precio de un terreno en particular; solo muestra la tendencia general."}</p>`;
+}
+function buildYY(){
+ if(rcYY)rcYY.destroy();
+ const f=RG.f,pts=RG.g.map(d=>({x:f.t0+f.t1*d.m,y:d.v,d})),all=pts.flatMap(p=>[p.x,p.y]),lo=Math.min(...all),hi=Math.max(...all);
+ rcYY=new Chart($("rcYY"),{type:"scatter",data:{datasets:[
+  {label:"Terrenos",data:pts,backgroundColor:"rgba(37,125,224,.75)",borderColor:"#fff",borderWidth:1,pointRadius:5},
+  {type:"line",label:"ŷ = y (predicción perfecta)",data:[{x:lo,y:lo},{x:hi,y:hi}],borderColor:"#9aa1aa",borderDash:[5,4],borderWidth:1.5,pointRadius:0,pointHitRadius:0}]},
+  options:{maintainAspectRatio:false,animation:false,plugins:{legend:{position:"top",align:"end",labels:{boxWidth:12}},
+   tooltip:{filter:c=>c.datasetIndex===0,callbacks:{label:c=>[`ID ${c.raw.d.id}`,`y real = ${usd(c.raw.y)}`,`ŷ calculado = ${usd(c.raw.x)}`]}}},
+   scales:{x:{title:{display:true,text:"ŷ calculado (USD)"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Valor")}},y:{title:{display:true,text:"y real (USD)"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Valor")}}}}});
+}
+function drawTable(){
+ const f=RG.f,g=RG.g.slice().sort((a,b)=>a.m-b.m);let se=0,st=0;
+ let h=`<tr><th>ID</th><th class="num">x Metraje</th><th class="num">y real</th><th class="num">ŷ calculado</th><th class="num">e = y − ŷ</th><th class="num">e²</th><th class="num">(y − ȳ)²</th></tr>`;
+ h+=g.map(d=>{const yh=f.t0+f.t1*d.m,e=d.v-yh;se+=e*e;st+=(d.v-f.my)**2;
+  return `<tr class="${d.edited?"edited":""}"><td>${d.id}</td><td class="num"><input class="ed" type="number" data-id="${d.id}" data-f="m" value="${d.m}"></td><td class="num"><input class="ed" type="number" data-id="${d.id}" data-f="v" value="${d.v}"></td><td class="num">${usd(yh)}</td><td class="num" style="color:${e<0?"#a32a2b":"inherit"}">${usd(e)}</td><td class="num">${fmt(e*e,0)}</td><td class="num">${fmt((d.v-f.my)**2,0)}</td></tr>`;}).join("");
+ h+=`<tr style="font-weight:650;background:#e3f3e6"><td>Σ</td><td class="num">${fmt(sum(g.map(d=>d.m)),0)}</td><td class="num">${usd(sum(g.map(d=>d.v)))}</td><td class="num">${usd(sum(g.map(d=>f.t0+f.t1*d.m)))}</td><td class="num">${usd(sum(g.map(d=>d.v-f.t0-f.t1*d.m)))}</td><td class="num">SS<sub>res</sub> ${fmt(se,0)}</td><td class="num">SS<sub>tot</sub> ${fmt(st,0)}</td></tr>`;
+ h+=`<tr style="font-weight:650;background:#e3f3e6"><td colspan="5">EMC = SS<sub>res</sub> / m</td><td class="num">${fmt(se/g.length,0)}</td><td class="num">R² = 1 − SS<sub>res</sub>/SS<sub>tot</sub> = ${fmt(1-se/st,4)}</td></tr>`;
+ $("rTbl").innerHTML=h;
+ $("rTbl").querySelectorAll("input.ed").forEach(inp=>inp.addEventListener("change",()=>{const d=DATA.find(x=>x.id==inp.dataset.id),v=parseFloat(inp.value);if(isNaN(v)||v<=0){inp.value=d[inp.dataset.f];return;}d[inp.dataset.f]=v;d.edited=true;setupReg();}));
+}
+
+// ---------- 6. función de costo (depende de θ) ----------
+function drawDyn(){
+ const f=RG.f,g=RG.g,t0=RG.t0,t1=RG.t1;if(!f)return;
+ const isOpt=Math.abs(t0-f.t0)<=Math.abs(f.t0)*1e-5+1e-6&&Math.abs(t1-f.t1)<=Math.abs(f.t1)*1e-5+1e-9;
+ $("rUFormula").innerHTML=`Tu modelo<br><span>h<sub>θ</sub>(x) = ${usd(t0,2)} ${t1<0?"−":"+"} ${fmt(Math.abs(t1),4)} · x</span>`;
+ const J=Jcost(g,t0,t1),emc=2*J,r2u=1-emc*g.length/f.sst,dif=(J/RG.grid.jmin-1)*100;
+ $("rUKpis").innerHTML=kpi("J(θ₀, θ₁)",fshort(J,"Metraje").replace(" m²",""),isOpt?"mínimo":"+"+fmt(dif,dif<10?2:0)+" % sobre el mínimo",`border-color:${C_USER}`)+
+   kpi("EMC con tus θ",fshort(emc,"Metraje").replace(" m²",""),"RECM "+usd(Math.sqrt(emc)),`border-color:${C_USER}`)+
+   kpi("R² con tus θ",fmt(r2u,4),r2u<0?"peor que usar ȳ":"1 − SSres/SStot",`border-color:${C_USER}`);
+ $("rOptBox").innerHTML=`<b>Valores que dan el menor error:</b> θ₀ = <b>${usd(f.t0,2)}</b> y θ₁ = <b>${fmt(f.t1,4)}</b> (J mínimo = ${fmt(RG.grid.jmin,0)}; EMC mínimo = ${fmt(f.emc,0)}).<br>
+  ${isOpt?`<span class="okp">✓ Estás en el punto más bajo de la función de costo: ninguna otra recta se equivoca menos.</span>`:`<span style="color:${C_USER}">Tu recta todavía no es la mejor: J es ${fmt(dif,dif<10?2:0)} % más alto que el mínimo. Mueve los deslizadores para bajarlo, o pulsa “Descenso de gradiente” y mira cómo el modelo encuentra el mínimo solo.</span>`}`;
+ updMini();updJ();drawSurface();
+}
+function buildMini(){
+ if(rcMini)rcMini.destroy();
+ const f=RG.f;
+ rcMini=new Chart($("rcMini"),{type:"scatter",data:{datasets:[
+  {label:"y real",data:RG.g.map(d=>({x:d.m,y:d.v})),backgroundColor:"rgba(37,125,224,.55)",pointRadius:4},
+  {type:"line",label:"Tus θ",data:[],borderColor:C_USER,borderWidth:3,pointRadius:0,pointHitRadius:0},
+  {type:"line",label:"Óptimo",data:[],borderColor:C_OPT,borderWidth:1.5,borderDash:[6,4],pointRadius:0,pointHitRadius:0},
+  {type:"line",label:"Errores con tus θ",data:[],borderColor:"rgba(106,76,226,.35)",borderWidth:1,pointRadius:0,pointHitRadius:0,spanGaps:false}]},
+  options:{maintainAspectRatio:false,animation:false,plugins:{legend:{position:"top",align:"end",labels:{boxWidth:12}},tooltip:{enabled:false}},
+   scales:{x:{type:"linear",title:{display:true,text:"Metraje (m²)"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Metraje")}},y:{title:{display:true,text:"Valor (USD)"},grid:{color:gridC},ticks:{callback:v=>fshort(v,"Valor")}}}}});
+}
+function updMini(){
+ if(!rcMini)return;const f=RG.f,x0=Math.min(0,f.xmin),x1=f.xmax*1.03,ds=rcMini.data.datasets;
+ ds[1].data=[{x:x0,y:RG.t0+RG.t1*x0},{x:x1,y:RG.t0+RG.t1*x1}];ds[2].data=[{x:x0,y:f.t0+f.t1*x0},{x:x1,y:f.t0+f.t1*x1}];
+ const res=[];RG.g.forEach(d=>res.push({x:d.m,y:d.v},{x:d.m,y:RG.t0+RG.t1*d.m},{x:d.m,y:null}));ds[3].data=res;
+ rcMini.options.scales.y.min=Math.min(0,f.ymin,RG.t0+RG.t1*x0,RG.t0+RG.t1*x1,f.t0+f.t1*x0)*1.05;
+ rcMini.options.scales.y.max=f.ymax*1.08;
+ rcMini.update("none");
+}
+function mkJ(canvas,xl){
+ return new Chart(canvas,{type:"line",data:{datasets:[
+   {label:"J",data:[],borderColor:C_J,borderWidth:2.5,pointRadius:0,pointHitRadius:0,tension:0},
+   {type:"scatter",label:"tus θ",data:[],backgroundColor:C_USER,borderColor:"#fff",borderWidth:2,pointRadius:7},
+   {type:"scatter",label:"mínimo",data:[],backgroundColor:C_OPT,borderColor:"#fff",borderWidth:2,pointRadius:5},
+   {type:"line",label:"descenso",data:[],borderColor:"rgba(106,76,226,.45)",borderWidth:1,pointRadius:2,pointBackgroundColor:"rgba(106,76,226,.6)"},
+ ]},options:{maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},
+   tooltip:{filter:c=>c.datasetIndex===1||c.datasetIndex===2,callbacks:{label:c=>`${c.dataset.label}: ${xl} = ${fmt(c.raw.x,xl==="θ₀"?2:4)} · J = ${fmt(c.raw.y,0)}`}}},
+  scales:{x:{type:"linear",title:{display:true,text:xl},grid:{color:gridC},ticks:{maxTicksLimit:6,callback:v=>xl==="θ₀"?fshort(v,"Valor"):fmt(v,2)}},
+          y:{title:{display:true,text:"J"},grid:{color:gridC},ticks:{maxTicksLimit:4,callback:v=>fshort(v,"Metraje").replace(" m²","")}}}}});
+}
+function buildJ(){if(rcJ0)rcJ0.destroy();if(rcJ1)rcJ1.destroy();rcJ0=mkJ($("rcJ0"),"θ₀");rcJ1=mkJ($("rcJ1"),"θ₁");}
+function updJ(){
+ if(!rcJ0)return;const g=RG.g,r=RG.rng,t0=RG.t0,t1=RG.t1,N=80,f=RG.f;
+ const c0=[],c1=[];for(let i=0;i<=N;i++){const a=r.a0+(r.b0-r.a0)*i/N,b=r.a1+(r.b1-r.a1)*i/N;c0.push({x:a,y:Jcost(g,a,t1)});c1.push({x:b,y:Jcost(g,t0,b)});}
+ const m0=f.my-t1*f.mx;let sxx=0,sxy0=0;g.forEach(d=>{sxx+=d.m*d.m;sxy0+=d.m*(d.v-t0);});const m1=sxy0/sxx;
+ const set=(ch,curve,cur,mn,path)=>{const ds=ch.data.datasets;ds[0].data=curve;ds[1].data=[cur];ds[2].data=[mn];ds[3].data=path;ch.update("none");};
+ set(rcJ0,c0,{x:t0,y:Jcost(g,t0,t1)},{x:m0,y:Jcost(g,m0,t1)},RG.path.map(p=>({x:p[0],y:Jcost(g,p[0],t1)})));
+ set(rcJ1,c1,{x:t1,y:Jcost(g,t0,t1)},{x:m1,y:Jcost(g,t0,m1)},RG.path.map(p=>({x:p[1],y:Jcost(g,t0,p[1])})));
+ $("rJ0t").textContent=`J(θ₀) con θ₁ = ${fmt(t1,4)}`;$("rJ1t").textContent=`J(θ₁) con θ₀ = ${usd(t0,0)}`;
+}
+function drawSurface(){
+ const cv=$("rSurf"),dpr=window.devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;
+ if(!W)return;
+ if(cv.width!==Math.round(W*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);}
+ const ctx=cv.getContext("2d");ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+ if(!RG.grid)return;
+ const {N,Z,zmax}=RG.grid,r=RG.rng,cy=Math.cos(RG.yaw),sy=Math.sin(RG.yaw),sp=Math.sin(RG.pitch),cp=Math.cos(RG.pitch);
+ const S=Math.min(W,H*1.25)*0.33,ox=W/2,oy=H*0.56;
+ const P=(u,v,h)=>{const X=u*cy-v*sy,Y=u*sy+v*cy,Zh=h*1.25;return[ox+X*S,oy+(Y*sp-Zh*cp)*S];};
+ const U=t0=>(t0-r.a0)/(r.b0-r.a0)*2-1,V=t1=>(t1-r.a1)/(r.b1-r.a1)*2-1,Hh=j=>Math.min(1.15,j/zmax);
+ ctx.strokeStyle="#d5d9de";ctx.lineWidth=1;ctx.beginPath();[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].forEach(([u,v],i)=>{const[p,q]=P(u,v,0);i?ctx.lineTo(p,q):ctx.moveTo(p,q);});ctx.stroke();
+ const line=(pts,h)=>{ctx.strokeStyle=`rgba(244,114,48,${0.35+0.55*(1-h)})`;ctx.beginPath();pts.forEach(([u,v,z],k)=>{const[p,q]=P(u,v,z);k?ctx.lineTo(p,q):ctx.moveTo(p,q);});ctx.stroke();};
+ ctx.lineWidth=1.1;
+ for(let i=0;i<=N;i++){const a=[],b=[];let ha=0,hb=0;for(let j=0;j<=N;j++){const zi=Z[i][j]/zmax,zj=Z[j][i]/zmax;a.push([i/N*2-1,j/N*2-1,zi]);b.push([j/N*2-1,i/N*2-1,zj]);ha+=zi;hb+=zj;}line(a,ha/(N+1));line(b,hb/(N+1));}
+ ctx.fillStyle="#5f6670";ctx.font="12px system-ui,sans-serif";ctx.textAlign="center";
+ const lab=(u,v,h,t)=>{const[p,q]=P(u,v,h);ctx.fillText(t,p,q);};
+ ctx.strokeStyle="#9aa1aa";ctx.lineWidth=1.5;
+ {const[p,q]=P(-1,-1,0),[p2,q2]=P(1,-1,0),[p3,q3]=P(-1,1,0);ctx.beginPath();ctx.moveTo(p2,q2);ctx.lineTo(p,q);ctx.lineTo(p3,q3);ctx.stroke();}
+ ctx.font="600 13px system-ui,sans-serif";lab(1.25,-1.1,0,"θ₀ →");lab(-1.1,1.25,0,"θ₁ →");ctx.font="12px system-ui,sans-serif";
+ {const[p,q]=P(-1,1,0),[p2,q2]=P(-1,1,1.05);ctx.beginPath();ctx.moveTo(p,q);ctx.lineTo(p2,q2);ctx.stroke();ctx.fillText("J",p2,q2-6);}
+ ctx.textAlign="left";ctx.fillText(`θ₀: ${fshort(r.a0,"Valor")} a ${fshort(r.b0,"Valor")}   ·   θ₁: ${fmt(r.a1,2)} a ${fmt(r.b1,2)}`,10,H-10);ctx.textAlign="center";
+ if(RG.path.length>1){ctx.strokeStyle="rgba(106,76,226,.85)";ctx.lineWidth=2;ctx.beginPath();RG.path.forEach(([a,b],k)=>{const[p,q]=P(U(a),V(b),Hh(Jcost(RG.g,a,b)));k?ctx.lineTo(p,q):ctx.moveTo(p,q);});ctx.stroke();}
+ const dot=(t0,t1,col,rad,lbl)=>{const u=Math.max(-1.1,Math.min(1.1,U(t0))),v=Math.max(-1.1,Math.min(1.1,V(t1))),h=Hh(Jcost(RG.g,t0,t1));
+  const[p,q]=P(u,v,h),[pb,qb]=P(u,v,0);ctx.setLineDash([3,3]);ctx.strokeStyle=col;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(p,q);ctx.lineTo(pb,qb);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle=col;ctx.strokeStyle="#fff";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p,q,rad,0,7);ctx.fill();ctx.stroke();
+  ctx.fillStyle=col;ctx.textAlign="left";ctx.font="600 12px system-ui,sans-serif";ctx.fillText(lbl,p+rad+4,q-rad);ctx.textAlign="center";ctx.font="12px system-ui,sans-serif";};
+ const same=Math.abs(U(RG.t0)-U(RG.f.t0))<0.03&&Math.abs(V(RG.t1)-V(RG.f.t1))<0.03;
+ if(same)dot(RG.t0,RG.t1,C_USER,7,"tus θ = mínimo");
+ else{dot(RG.f.t0,RG.f.t1,C_OPT,5,"mínimo");dot(RG.t0,RG.t1,C_USER,7,"(θ₀, θ₁)");}
+}
+(function(){const cv=$("rSurf");let drag=null;
+ cv.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor="grabbing";});
+ cv.addEventListener("pointermove",e=>{if(!drag)return;RG.yaw+=(e.clientX-drag[0])*0.01;RG.pitch=Math.max(0.05,Math.min(1.45,RG.pitch+(e.clientY-drag[1])*0.008));drag=[e.clientX,e.clientY];drawSurface();});
+ const up=()=>{drag=null;cv.style.cursor="grab";};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+ window.addEventListener("resize",()=>{if(!$("v-d2").hidden)drawSurface();});
+})();
+
+// ---------- 7. ranking, respuesta y conclusiones ----------
+function rankList(ex){return PARR.map(p=>({p,f:fit(regRows(p,ex))})).filter(o=>o.f).sort((a,b)=>b.f.r2-a.f.r2);}
+function drawRank(){
+ const L=rankList();
+ if(rcRank)rcRank.destroy();
+ rcRank=new Chart($("rcRank"),{type:"bar",data:{labels:L.map(o=>NAMES[o.p]),datasets:[{label:"R²",data:L.map(o=>o.f.r2),
+   backgroundColor:L.map((o,i)=>i===0?"#257de0":"#b6d5f8"),borderColor:L.map(o=>o.p===RG.sel?"#191919":"transparent"),borderWidth:L.map(o=>o.p===RG.sel?2:0),borderRadius:4,borderSkipped:"left",barPercentage:.75}]},
+  options:{indexAxis:"y",maintainAspectRatio:false,animation:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>{const f=L[c.dataIndex].f;return[`R² = ${fmt(f.r2,4)} (${r2Label(f.r2)[0]})`,`r = ${fmt(f.r,4)} · n = ${f.n}`];}}}},
+   onClick:(e,el)=>{if(el.length){$("rSel").value=L[el[0].index].p;setupReg();}},
+   scales:{x:{min:0,max:1,grid:{color:gridC},ticks:{stepSize:.1,callback:v=>fmt(v,1)}},y:{grid:{display:false}}}}});
+ $("rScale").innerHTML=`Escala de R²: <span class="badge b-bad">0–0,3 débil</span><span class="badge b-warn">0,3–0,5 moderado</span><span class="badge b-warn">0,5–0,7 bueno</span><span class="badge b-good">0,7–0,9 fuerte</span><span class="badge b-good">0,9–1 muy fuerte</span>`;
+ const qx=parseFloat($("rQx").value),qy=parseFloat($("rQy").value);
+ $("rRankTbl").innerHTML=`<tr><th>#</th><th>Parroquia</th><th class="num">n</th><th class="num">θ₀</th><th class="num">θ₁</th><th class="num">r</th><th class="num">R²</th><th>Ajuste</th><th class="num">RECM</th><th class="num">Costo de ${isNaN(qx)?"—":fmt(qx,0)} m²</th><th class="num">m² con ${isNaN(qy)?"—":usd(qy)}</th></tr>`+
+  L.map((o,i)=>{const f=o.f,c=f.t0+f.t1*qx,m=f.t1>0?(qy-f.t0)/f.t1:NaN;
+   return `<tr class="clk ${o.p===RG.sel?"on":""}" data-p="${o.p}"><td>${i+1}</td><td>${NAMES[o.p]}</td><td class="num">${f.n}</td><td class="num">${usd(f.t0)}</td><td class="num">${fmt(f.t1,2)}</td><td class="num">${fmt(f.r,3)}</td><td class="num"><b>${fmt(f.r2,3)}</b></td><td>${r2Badge(f.r2)}</td><td class="num">${usd(f.recm)}</td><td class="num">${usd(c)}</td><td class="num">${m>0?fmt(m,0):f.t1>0?"no alcanza":"—"}</td></tr>`;}).join("");
+ $("rRankTbl").querySelectorAll("tr.clk").forEach(tr=>tr.addEventListener("click",()=>{$("rSel").value=tr.dataset.p;setupReg();}));
+}
+function drawConcl(){
+ const L=rankList(),qx=parseFloat($("rQx").value),qy=parseFloat($("rQy").value);
+ if(!L.length){$("rConcl").innerHTML="No hay suficientes datos.";return;}
+ const b=L[0],f=b.f,cost=f.t0+f.t1*qx,met=f.t1>0?(qy-f.t0)/f.t1:NaN;
+ const extra=[];
+ if(!isNaN(qx)&&(qx<f.xmin||qx>f.xmax))extra.push(`${fmt(qx,0)} m² está fuera del rango observado en ${NAMES[b.p]} (${fmt(f.xmin,0)}–${fmt(f.xmax,0)} m²): es una extrapolación y la estimación es menos confiable.`);
+ if(cost<0)extra.push("El modelo da un costo negativo para ese metraje: la recta no sirve en terrenos tan pequeños.");
+ if(!isNaN(met)&&met<=0)extra.push(`Con ${usd(qy)} el modelo no alcanza un metraje positivo, porque el presupuesto es menor que θ₀ (${usd(f.t0)}).`);
+ $("rConcl").innerHTML=`<p>Para responder usamos la recta de <b>${NAMES[b.p]}</b>, que es la parroquia donde el tamaño explica mejor el precio (R² = ${fmt(f.r2,3)}). Su error típico (RECM) es de ±${usd(f.recm)}.</p>
+  <div class="answer">
+   <div><div class="k">Un terreno de ${isNaN(qx)?"—":fmt(qx,0)} m² en ${NAMES[b.p]} cuesta aproximadamente</div><div class="v">${isNaN(qx)?"—":usd(cost)}</div><div class="k">h<sub>θ</sub>(x) = θ₀ + θ₁x</div></div>
+   <div><div class="k">Con ${isNaN(qy)?"—":usd(qy)} en ${NAMES[b.p]} se puede comprar un terreno de unos</div><div class="v">${met>0?fmt(met,0)+" m²":"—"}</div><div class="k">metros = (precio − θ₀) / θ₁</div></div>
+  </div>
+  ${extra.length?`<p class="warnp">⚠ ${extra.join(" ")}</p>`:""}`;
+}
+function drawGlobal(R){
+ const f=RG.f,dx=RG.dx,dy=RG.dy,L=rankList(),Lalt=rankList(!$("rOut").checked),[pl]=predLevel(f,R);
+ const best=L[0],bestAlt=Lalt[0];
+ const items=[
+  ["Las variables",`Usamos el <b>tamaño del terreno</b> (metraje) para explicar su <b>precio</b> (valor económico). Se analizaron ${f.n} terrenos de ${pname(RG.sel)}${$("rOut").checked?", sin los casos fuera de lo común":""}.`],
+  ["Dispersión",`Los terrenos son muy distintos entre sí: el tamaño varía un ${fmt(dx.cv,0)} % y el precio un ${fmt(dy.cv,0)} % respecto a su promedio. ${dx.cv>30||dy.cv>30?"Por eso el promedio no describe bien a un terreno típico; la mediana es más representativa.":"Son variables bastante homogéneas."}`],
+  ["Relación entre tamaño y precio",`La covarianza ${f.cov>=0?"positiva":"negativa"} y la correlación r = ${fmt(f.r,2)} muestran que ${f.r>=0?"los terrenos más grandes tienden a costar más":"los terrenos más grandes tienden a costar menos"}, pero la relación es <b>${rLabel(f.r)}</b>. La prueba t (valor p = ${fmtP(f.pv)}) indica que ${f.pv<0.05?"esta relación <b>es estadísticamente significativa</b> al 95 %, es decir, no es casualidad":"<b>no es estadísticamente significativa</b> al 95 %"}.`],
+  ["El modelo",`La recta que mejor resume los datos es <b>Precio = ${usd(f.t0,0)} ${f.t1<0?"−":"+"} ${fmt(Math.abs(f.t1),2)} × metros</b>. Cada m² adicional ${f.t1>=0?"suma":"resta"} unos ${usd(Math.abs(f.t1),2)} al precio, y el tamaño explica el <b>${fmt(f.r2*100,0)} %</b> de las diferencias de precio (R² = ${fmt(f.r2,3)}).`],
+  ["Qué tan bien predice",`El error típico del modelo (RECM) es de <b>${usd(f.recm)}</b>, el ${fmt(R.recmPct,0)} % del precio promedio. ${R.het>0.3?"Además, se equivoca más con los terrenos caros. ":""}Su capacidad para predecir es <b>${pl}</b>.`],
+  ["La función de costo",`Al mover θ₀ y θ₁ vemos que el error forma un “tazón” con un único punto más bajo, en θ₀ = ${usd(f.t0,0)} y θ₁ = ${fmt(f.t1,2)}. Son exactamente los mismos valores que da la fórmula de mínimos cuadrados, y el descenso de gradiente también llega ahí.`],
+  ["Por parroquia",`La parroquia donde el tamaño explica mejor el precio es <b>${NAMES[best.p]}</b> (R² = ${fmt(best.f.r2,2)}) y donde menos lo explica es ${NAMES[L[L.length-1].p]} (R² = ${fmt(L[L.length-1].f.r2,2)}).${bestAlt&&bestAlt.p!==best.p?` Pero si ${$("rOut").checked?"se incluyen":"se quitan"} los terrenos fuera de lo común, la mejor pasa a ser ${NAMES[bestAlt.p]}: el resultado depende mucho de unos pocos terrenos extremos.`:""}`],
+  ["Conclusión final",`${f.r2>=.7?"El tamaño es un buen indicador del precio de un terreno":f.r2>=.3?"El tamaño influye en el precio de un terreno, pero no lo explica por sí solo":"El tamaño por sí solo explica muy poco del precio de un terreno"}${RG.sel?` en ${NAMES[RG.sel]}`:" en Cuenca"}. ${f.r2<.7?"El precio también depende de dónde está el terreno y de los servicios que tiene, así que para estimar mejor conviene analizar cada parroquia por separado o sumar esas variables al modelo.":"La recta puede usarse para estimar precios, siempre dentro del rango de tamaños observado."}`],
+ ];
+ $("rGlobal").innerHTML=`<h2>Conclusiones</h2><p class="sub">Se actualizan solas al cambiar la parroquia o al quitar los casos fuera de lo común.</p><ol class="clist">${items.map(([t,x])=>`<li><b>${t}.</b> ${x}</li>`).join("")}</ol>`;
+}
+// ---------- descenso de gradiente ----------
+function stopGD(){RG.gdOn=false;$("rGD").textContent="▶ Descenso de gradiente";}
+function runGD(){
+ if(RG.gdOn){stopGD();return;}
+ const f=RG.f;if(!f)return;
+ const sx=Math.sqrt(f.sxx/f.n),sy=Math.sqrt(f.syy/f.n)||1,alpha=+$("rAlpha").value||0.1,maxIt=+$("rIter").value||300;
+ const xs=RG.g.map(d=>(d.m-f.mx)/sx),ys=RG.g.map(d=>(d.v-f.my)/sy),n=xs.length;
+ let a=(RG.t0+RG.t1*f.mx-f.my)/sy,b=RG.t1*sx/sy;
+ RG.path=[[RG.t0,RG.t1]];RG.gdIt=0;RG.gdOn=true;$("rGD").textContent="■ Detener";
+ const step=()=>{
+  if(!RG.gdOn)return;
+  for(let k=0;k<2;k++){let ga=0,gb=0;for(let i=0;i<n;i++){const e=a+b*xs[i]-ys[i];ga+=e;gb+=e*xs[i];}a-=alpha*ga/n;b-=alpha*gb/n;RG.gdIt++;}
+  RG.t1=b*sy/sx;RG.t0=f.my+a*sy-RG.t1*f.mx;RG.path.push([RG.t0,RG.t1]);
+  syncSliders();drawDyn();
+  const J=Jcost(RG.g,RG.t0,RG.t1);
+  $("rGDinfo").innerHTML=`Iteración ${RG.gdIt} · J = ${fmt(J,0)}${!isFinite(J)||J>1e30?" · <b style='color:#a32a2b'>diverge: baja α</b>":""}`;
+  if(RG.gdIt>=maxIt||!isFinite(J)||J>1e30||J/RG.grid.jmin-1<1e-7){stopGD();if(isFinite(J)&&J/RG.grid.jmin-1<1e-4)$("rGDinfo").innerHTML+=" · ✓ llegó al mínimo";return;}
+  requestAnimationFrame(step);
+ };
+ requestAnimationFrame(step);
+}
+// ---------- eventos ----------
+$("rSel").innerHTML=`<option value="">Todas las parroquias</option>`+PARR.map(p=>`<option value="${p}">${NAMES[p]}</option>`).join("");
+$("rSel").addEventListener("change",setupReg);
+$("rOut").addEventListener("change",setupReg);
+$("rRes").addEventListener("change",()=>{if(RG.f)drawScat();});
+$("rOpt").addEventListener("click",()=>{if(!RG.f)return;stopGD();RG.t0=RG.f.t0;RG.t1=RG.f.t1;RG.path=[];syncSliders();drawDyn();$("rGDinfo").textContent="";});
+$("rGD").addEventListener("click",runGD);
+$("rT0").addEventListener("input",()=>{stopGD();RG.t0=+$("rT0").value;$("rT0n").value=+RG.t0.toFixed(2);drawDyn();});
+$("rT1").addEventListener("input",()=>{stopGD();RG.t1=+$("rT1").value;$("rT1n").value=+RG.t1.toFixed(4);drawDyn();});
+$("rT0n").addEventListener("change",()=>{const v=parseFloat($("rT0n").value);if(!isNaN(v)){stopGD();RG.t0=v;$("rT0").value=v;drawDyn();}});
+$("rT1n").addEventListener("change",()=>{const v=parseFloat($("rT1n").value);if(!isNaN(v)){stopGD();RG.t1=v;$("rT1").value=v;drawDyn();}});
+["rQx","rQy"].forEach(i=>$(i).addEventListener("input",()=>{drawRank();drawConcl();}));
+document.querySelectorAll(".secnav a").forEach(a=>a.addEventListener("click",e=>{e.preventDefault();const el=document.querySelector(a.getAttribute("href"));if(el)window.scrollTo({top:el.getBoundingClientRect().top+scrollY-140,behavior:"smooth"});}));
+
+// =====================================================================
+// ============================== MENÚ =================================
+// =====================================================================
+function show(v){
+ stopGD();
+ document.querySelectorAll(".view").forEach(s=>s.hidden=s.id!=="v-"+v);
+ document.querySelectorAll(".nav button[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===v));
+ window.scrollTo(0,0);
+ if(v==="d1")render();
+ if(v==="d2"){const prev=RG.sel;setupReg();}
+ try{history.replaceState(null,"","#"+v);}catch(e){}
+}
+document.querySelectorAll("[data-v]").forEach(b=>b.addEventListener("click",()=>show(b.dataset.v)));
+show(["d1","d2"].includes(location.hash.slice(1))?location.hash.slice(1):"home");
+
+</script>
+</body>
+</html>
